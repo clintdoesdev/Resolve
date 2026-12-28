@@ -106,14 +106,16 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
                     pace = null
                     onSlow()
                 }
-                val dt = min(.04f, (now - last) / 1e9f)
+                step((now - last) / 1e9f)
                 last = now
-                step(dt)
             }
         }
     }
 
-    internal fun step(dt: Float) {
+    /** One frame, [passed] seconds after the last one. */
+    internal fun step(passed: Float) {
+        // After a long pause the springs go on from where they were and do not jump.
+        val dt = min(.04f, passed)
         lens.time += dt
         if (!held) {
             for (s in arrayOf(sx, sy, sr)) s.step(dt)
@@ -130,7 +132,8 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         }
         done.forEach(soft::remove)
         ring?.let {
-            it.t = min(1f, it.t + dt / it.seconds)
+            // The sound does not wait for a slow phone, so neither does the ring.
+            it.t = min(1f, it.t + passed / it.seconds)
             lens[Part.ARC] = mix(it.from, it.to, ease(it.t))
             if (it.t >= 1f) ring = null
         }

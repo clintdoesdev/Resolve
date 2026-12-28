@@ -2,22 +2,21 @@ package com.novapixelstudios.resolve
 
 import android.app.KeyguardManager
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.novapixelstudios.resolve.alarm.Alarms
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.ui.AlarmScreen
+import com.novapixelstudios.resolve.ui.isDark
 
 /** The full alarm. It lights the screen and shows over the lock screen, and works before the first unlock after a restart. */
 class AlarmActivity : ComponentActivity() {
@@ -33,10 +32,12 @@ class AlarmActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
-        enableEdgeToEdge(SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
+        bars(dark = true)
         ring = Alarms.ringOf(intent)
         if (ring == null) return finish()
         setContent {
+            val dark = isDark(graph)
+            LaunchedEffect(dark) { bars(dark) }
             // Back does not answer an alarm. It only takes the sound away.
             BackHandler { graph.alarms.silence() }
             ring?.let { AlarmScreen(graph, it, onOpen = ::open, onClose = ::finish) }

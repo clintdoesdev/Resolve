@@ -6,6 +6,9 @@
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
 the screen off, the timer, the full alarm over the lock screen, and a restart. It fails when something is missing or
 crashes. The preview app is separate from the real one, so nothing of yours is touched.
+
+An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock, and after the restart a call has
+to come before anyone has unlocked the phone. On your own phone, set the screen lock to "Swipe" or "None" while it runs.
 """
 import argparse
 import datetime as dt
@@ -17,6 +20,7 @@ import time
 import xml.etree.ElementTree as ET
 
 APP = "com.novapixelstudios.resolve.preview"
+PIN = "2580"
 MAIN = f"{APP}/com.novapixelstudios.resolve.MainActivity"
 
 
@@ -36,14 +40,19 @@ def sh(command, **how):
     return adb("shell", command, **how)
 
 
-def started():
-    """Waits until the phone is up, unlocked for apps, and has calmed down a little."""
+def started(calm=15):
+    """Waits until the phone is up, and has calmed down a little."""
     adb("wait-for-device", timeout=300)
     for _ in range(150):
-        if sh("getprop sys.boot_completed").strip() == "1" and "package:" in sh("pm path android") and "RUNNING_UNLOCKED" in sh("dumpsys user"):
+        if sh("getprop sys.boot_completed").strip() == "1" and "package:" in sh("pm path android") and "RUNNING_" in sh("dumpsys user"):
             break
         time.sleep(2)
-    time.sleep(15)
+    time.sleep(calm)
+
+
+def locked_storage():
+    """True after a restart, until the PIN was given for the first time."""
+    return "RUNNING_LOCKED" in sh("dumpsys user")
 
 
 class Phone:
@@ -58,6 +67,8 @@ class Phone:
         size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
         self.w, self.h = int(size[0]), int(size[1])
         self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
+        self.emulator = "1" in sh("getprop ro.boot.qemu") + sh("getprop ro.kernel.qemu")
+        self.pin = False
         self.count = 0
 
     # ---- eyes
@@ -131,7 +142,9 @@ class Phone:
         sh(f"input swipe {x} {int(self.h - 90 * self.dp)} {x} {int(self.h * .34)} {ms}")
 
     def type(self, words):
+        """Types, and waits until all of it has arrived."""
         sh("input text '" + words.replace(" ", "%s") + "'")
+        self.see(words)
 
     def key(self, code):
         sh(f"input keyevent {code}")
@@ -143,10 +156,28 @@ class Phone:
         self.key(224)
         time.sleep(1)
 
+    def lock_with_pin(self):
+        self.pin = self.emulator and "set to" in sh(f"locksettings set-pin {PIN}")
+        print("   the lock screen has a PIN" if self.pin else "   the lock screen has no PIN")
+
+    def guarded(self):
+        """True while the lock screen is there."""
+        said = sh("dumpsys window") + sh("dumpsys activity activities")
+        return bool(re.search(r"(mKeyguardShowing|mShowingLockscreen|isKeyguardShowing|mDreamingLockscreen|keyguardShowing|KeyguardShowing)=true", said))
+
     def unlock(self):
         self.wake()
-        sh("wm dismiss-keyguard")
-        time.sleep(1)
+        for _ in range(4):
+            if not self.guarded():
+                return
+            sh("wm dismiss-keyguard")
+            time.sleep(1.5)
+            if self.pin and self.guarded():
+                sh(f"input text {PIN}")
+                self.key(66)
+                time.sleep(2)
+        if self.guarded():
+            raise Failed("The phone could not be unlocked")
 
     def front(self):
         lines = [l for l in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in l]
@@ -212,7 +243,6 @@ def check(phone, apk, restart):
     phone.tap("Add something")
     time.sleep(1.5)
     phone.type(f"Call landlord today {due:%H:%M} 15 min")
-    time.sleep(1)
     phone.shot("new-item")
     phone.tap("Add to today")
     phone.see("Call landlord")
@@ -237,6 +267,7 @@ def check(phone, apk, restart):
         raise Failed("No alarm is set")
 
     step("a call with the screen off")
+    phone.lock_with_pin()
     phone.key(223)
     while phone.clock() < due + dt.timedelta(seconds=6):
         time.sleep(1)
@@ -278,6 +309,7 @@ def check(phone, apk, restart):
     phone.shot("full-alarm")
     if "AlarmActivity" not in front:
         raise Failed(f"The alarm did not take over the screen: {front}")
+    print("   it is over the lock screen" if phone.guarded() else "   the phone was not locked")
     phone.pull()
     time.sleep(2)
     if "AlarmActivity" in phone.front():
@@ -302,20 +334,34 @@ def check(phone, apk, restart):
     phone.shot("the-year-light")
 
     if restart:
-        step("a restart")
+        step("a restart, and a call before the first unlock")
+        phone.tap("Today")
         phone.tap("Add something")
         time.sleep(1.5)
-        later = phone.clock() + dt.timedelta(hours=2)
-        if later.date() == phone.clock().date():
-            phone.type(f"Stretch today {later:%H:%M} 10 min")
-            time.sleep(1)
-            phone.tap("Add to today")
+        due = (phone.clock() + dt.timedelta(minutes=5)).replace(second=0)
+        phone.type(f"Stretch today {due:%H:%M} 10 min")
+        phone.tap("Add to today")
+        phone.see("Stretch")
         adb("reboot")
         time.sleep(20)
-        started()
-        if APP not in sh("dumpsys alarm"):
+        started(calm=5)
+        locked = locked_storage()
+        print("   nobody has unlocked the phone yet" if locked else "   this phone opens its storage by itself")
+        if APP not in sh("dumpsys alarm") and phone.clock() < due:
             raise Failed("The alarms were not set again after a restart")
-        print("   the alarms are set again")
+        while phone.clock() < due + dt.timedelta(seconds=8):
+            time.sleep(1)
+        if "Stretch" not in sh("dumpsys notification --noredact"):
+            raise Failed("The call after the restart did not come")
+        phone.wake()
+        phone.shot("the-call-after-a-restart")
+        if locked and not locked_storage():
+            raise Failed("The phone was unlocked in the meantime, so this proves nothing")
+        phone.unlock()
+        time.sleep(4)
+        sh(f"am start -W -n {MAIN}")
+        phone.see("Stretch")
+        phone.shot("after-the-restart")
 
 
 def main():

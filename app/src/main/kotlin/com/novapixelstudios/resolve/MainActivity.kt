@@ -22,6 +22,12 @@ import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.ui.Root
 import com.novapixelstudios.resolve.ui.isDark
 
+/** The app draws behind the bars of the system, whose icons follow the theme of the app and not the one of the phone. */
+internal fun ComponentActivity.bars(dark: Boolean) {
+    val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+    enableEdgeToEdge(style, style)
+}
+
 /** The one activity of the app. Every page is a [Route] inside it. The full alarm has its own, [AlarmActivity]. */
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as ResolveApp).graph
@@ -56,11 +62,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         asked = AppDoors.routeOf(intent)
-    }
-
-    private fun bars(dark: Boolean) {
-        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(style, style)
     }
 
     /** The next start opens in the theme that is on now. */

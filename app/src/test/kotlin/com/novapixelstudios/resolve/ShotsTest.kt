@@ -34,7 +34,7 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
         runBlocking { Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
         val to = runBlocking { page(app) }
         for (theme in (System.getenv("THEMES") ?: "DARK").split(",").map(Theme::valueOf)) {
-            app.graph.settings.update { it.copy(theme = theme) }
+            app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
             ActivityScenario.launch<MainActivity>(AppDoors(app).to(to)).use {
                 repeat(25) { Thread.sleep(25); rule.mainClock.advanceTimeBy(120); rule.waitForIdle() }
                 rule.onRoot().assertExists()

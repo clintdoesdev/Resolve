@@ -52,10 +52,10 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean) {
             r * 2f, c,
         )
     }
-    // the body, clearer in the middle
+    // the body, clear enough in the middle to read through when it has to be
     drawCircle(
         Brush.radialGradient(
-            0f to body.copy(alpha = (.45f + haze * .55f) * a), .8f to body.copy(alpha = (.62f + haze * .5f).coerceAtMost(1f) * a), 1f to body.copy(alpha = .94f * a),
+            0f to body.copy(alpha = (.2f + (haze - .2f) * 1.6f).coerceIn(.12f, .8f) * a), .8f to body.copy(alpha = (.62f + haze * .5f).coerceAtMost(1f) * a), 1f to body.copy(alpha = .94f * a),
             center = c, radius = r,
         ),
         r, c,
@@ -84,8 +84,9 @@ internal fun DrawScope.drawLight(
 ) {
     val arc = arcOf.coerceIn(0f, 1f)
     val steps = max(24, (120 * arc).toInt())
-    // The two ends of a part of a ring are as soft as its inner edge.
-    val end = if (arc > .99f || radius <= 0f) 0f else (1 - taper) * minOf(1.5f * width / radius, arc * PI.toFloat() * .8f)
+    val whole = arc > .995f
+    // The two ends of a part of a ring are as soft as its inner edge. The ends of a whole ring lie over each other, so there is no seam.
+    val end = if (whole || radius <= 0f) 0f else (1 - taper) * minOf(1.5f * width / radius, arc * PI.toFloat() * .8f)
 
     fun band(inner: Float, outer: Float, grow: Float): Path = Path().apply {
         fun point(i: Int, at: Float): Offset {
@@ -104,7 +105,7 @@ internal fun DrawScope.drawLight(
         // Many thin steps from the soft inside to the hot edge look like one blurred light.
         val t = i / (layers - 1f)
         val color = if (t < .55f) mix(soft, mid, t / .55f) else mix(mid, hot, (t - .55f) / .45f)
-        drawPath(band(-2.4f + 2.35f * t, .85f, end * (.55f - 1.1f * t)), color.copy(alpha = (alpha * (.05f + .95f * t * t)).coerceIn(0f, 1f)))
+        drawPath(band(-2.4f + 2.35f * t, .85f, if (whole) .02f else end * (.55f - 1.1f * t)), color.copy(alpha = (alpha * (.05f + .95f * t * t)).coerceIn(0f, 1f)))
     }
 }
 

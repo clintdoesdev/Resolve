@@ -74,7 +74,7 @@ class MomentsTest {
     private fun tap(text: String) = rule.onAllNodes(hasText(text)).onLast().performClick()
 
     @Test fun welcome() {
-        app.graph.settings.update { it.copy(theme = theme) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
         ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Today)).use {
             opened(); pass(1500); keep("01-welcome")
             val dome = rule.onNode(hasContentDescription("Swipe up to start"))
@@ -91,7 +91,7 @@ class MomentsTest {
 
     @Test fun tour() {
         runBlocking { Seed.fill(app) }
-        app.graph.settings.update { it.copy(theme = theme) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
         ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Settings)).use {
             opened()
             rule.onNode(hasText("Show the tips again")).performScrollTo().performClick()
@@ -104,7 +104,7 @@ class MomentsTest {
     @Test fun film() {
         assumeTrue(System.getenv("FILM") != null)
         runBlocking { Seed.fill(app, signed = false) }
-        app.graph.settings.update { it.copy(theme = theme) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
         var n = 0
         fun roll(ms: Int) = repeat(ms / 40) { rule.mainClock.advanceTimeBy(40); Thread.sleep(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40)); keep("film/%03d".format(n++)) }
         ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Sign(Seed.today.route))).use {
@@ -122,7 +122,7 @@ class MomentsTest {
 
     @Test fun alarm() {
         runBlocking { Seed.fill(app, signed = false); val list = app.graph.store; app.now.time = Seed.today.atTime(6, 0) }
-        app.graph.settings.update { it.copy(theme = theme) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
         val id = runBlocking {
             Seed.sign(app)
             Seed.id(app, "Write case study 3")
@@ -140,7 +140,7 @@ class MomentsTest {
 
     @Test fun signing() {
         runBlocking { Seed.fill(app, signed = false) }
-        app.graph.settings.update { it.copy(theme = theme) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
         ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Sign(Seed.today.route))).use {
             opened(); pass(500)
             rule.onNode(hasContentDescription("Swipe up to sign")).performSemanticsAction(SemanticsActions.OnClick)
