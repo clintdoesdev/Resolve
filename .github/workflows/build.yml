@@ -62,9 +62,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 8, api: "26", image: default, ram: 2048M }
-          - { name: 14, api: "34", image: google_apis, ram: 4096M }
-          - { name: 17, api: "37.0", image: google_apis_ps16k, ram: 4096M }
+          # Plain images without Google's apps. The others are too slow without a graphics card.
+          - { name: 8, api: "26", ram: 2048M }
+          - { name: 15, api: "35", ram: 4096M }
+          - { name: 17, api: "37.0", ram: 4096M }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -81,7 +82,7 @@ jobs:
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
-          target: ${{ matrix.image }}
+          target: default
           arch: x86_64
           profile: pixel_6
           cores: 4

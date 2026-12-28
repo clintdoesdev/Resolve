@@ -8,7 +8,7 @@
 
 RESOLVE is an offline Android planner that makes sure a day gets finished. Give a goal a number for this quarter and a step to repeat. The steps fill your days by themselves, you sign each day in the morning, and the app keeps calling until everything on it is done, moved or dropped.
 
-> **Early version.** Every push runs the tests and then a script that uses the app on Android 8, 14 and 17. What it still needs is weeks on real phones. If an alarm does not ring on yours, [tell me](https://github.com/clintdoesdev/Resolve/issues/new/choose).
+> **Early version.** Every push runs the tests and then a script that uses the app on Android 8, 15 and 17. What it still needs is weeks on real phones. If an alarm does not ring on yours, [tell me](https://github.com/clintdoesdev/Resolve/issues/new/choose).
 
 ## How a day works
 
@@ -45,7 +45,7 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 | Phone | Android | Result |
 | --- | --- | --- |
-| Emulator, on every push | 8, 14, 17 | A call with the screen off, the full alarm over the lock screen, and every alarm set again after a restart |
+| Emulator, on every push | 8, 15, 17 | A call with the screen off, the full alarm over a locked screen, and a full alarm after a restart, before anyone has unlocked the phone |
 | Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
 
 ## Try it

@@ -78,6 +78,8 @@ class Notices(private val context: Context, private val now: Now, private val do
         .setColor(EMBER)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setLocalOnly(false)
+        // Android may keep a service's notification back for ten seconds, and the alarm's screen with it.
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
     private fun call(ring: Ring, item: Item, line: String?): Notification {
         val loudest = ring.stage == Stage.FULL_ALARM

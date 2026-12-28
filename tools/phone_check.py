@@ -7,8 +7,9 @@ It wipes the preview app first, then goes through the first start, the tips, add
 the screen off, the timer, the full alarm over the lock screen, and a restart. It fails when something is missing or
 crashes. The preview app is separate from the real one, so nothing of yours is touched.
 
-An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock, and after the restart a call has
-to come before anyone has unlocked the phone. On your own phone, set the screen lock to "Swipe" or "None" while it runs.
+An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock. After the restart a must has to
+call and then ring in full before anyone has unlocked the phone, and be started from there. On your own phone, set the
+screen lock to "Swipe" or "None" while it runs. The whole check takes about twenty minutes.
 """
 import argparse
 import datetime as dt
@@ -69,13 +70,24 @@ class Phone:
         self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
         self.emulator = "1" in sh("getprop ro.boot.qemu") + sh("getprop ro.kernel.qemu")
         self.pin = False
+        if self.emulator:
+            # It is slow without a graphics card, and Android would ask whether to close the launcher.
+            sh("settings put global hide_error_dialogs 1")
         self.count = 0
 
     # ---- eyes
 
     def shot(self, name):
         self.count += 1
-        (self.out / f"{self.count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+        to = self.out / f"{self.count:02d}-{name}.png"
+        picture = adb("exec-out", "screencap", "-p", binary=True)
+        if picture.startswith(b"\x89PNG"):
+            to.write_bytes(picture)
+        elif self.emulator:
+            # An emulator without a graphics card can not always take its own picture. Then it is taken from outside.
+            adb("emu", "screenrecord", "screenshot", str(self.out.resolve()))
+            for made in sorted(self.out.glob("Screenshot*.png")):
+                made.replace(to)
 
     def nodes(self):
         """What a screen reader would find. Empty while something on the screen keeps moving."""
@@ -91,13 +103,6 @@ class Phone:
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
             if x2 > x1 and y2 > y1:
                 found.append((node.get("text") or "", node.get("content-desc") or "", (x1, y1, x2, y2)))
-        # An emulator without a graphics card is slow, and Android then asks whether to close something.
-        if any("isn't responding" in n[0] for n in found):
-            print("   Android said:", next(n[0] for n in found if "isn't responding" in n[0]))
-            for text, _, (x1, y1, x2, y2) in found:
-                if text == "Wait":
-                    self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
-            return []
         return found
 
     def look(self, words, last=False):
@@ -142,9 +147,17 @@ class Phone:
         sh(f"input swipe {x} {int(self.h - 90 * self.dp)} {x} {int(self.h * .34)} {ms}")
 
     def type(self, words):
-        """Types, and waits until all of it has arrived."""
-        sh("input text '" + words.replace(" ", "%s") + "'")
-        self.see(words)
+        """Types, and waits until all of it has arrived. A slow phone drops letters, so what is missing is typed again."""
+        there = ""
+        for _ in range(6):
+            sh("input text '" + words[len(there):].replace(" ", "%s") + "'")
+            for _ in range(4):
+                time.sleep(1)
+                starts = [t for n in self.nodes() for t in n[:1] if t and words.startswith(t) and len(t) > 3]
+                there = max(starts, key=len, default="")
+                if there == words:
+                    return
+        raise Failed(f"Only “{there}” arrived of “{words}”")
 
     def key(self, code):
         sh(f"input keyevent {code}")
@@ -159,6 +172,10 @@ class Phone:
     def lock_with_pin(self):
         self.pin = self.emulator and "set to" in sh(f"locksettings set-pin {PIN}")
         print("   the lock screen has a PIN" if self.pin else "   the lock screen has no PIN")
+
+    def take_pin_off(self):
+        sh(f"locksettings clear --old {PIN}")
+        self.pin = False
 
     def guarded(self):
         """True while the lock screen is there."""
@@ -257,11 +274,12 @@ def check(phone, apk, restart):
     phone.pull()
     time.sleep(0.9)
     phone.shot("signing")
-    phone.see("One thing left")
-    time.sleep(1.5)
+    if phone.any_of("One ring for the whole day", "One thing left") == "One thing left":
+        time.sleep(1.5)
     if phone.look("Got it"):
         phone.shot("tip-ring")
         phone.tap("Got it")
+    phone.see("One thing left")
     phone.shot("today-signed")
     if APP not in sh("dumpsys alarm"):
         raise Failed("No alarm is set")
@@ -283,8 +301,8 @@ def check(phone, apk, restart):
         phone.shot("tip-call")
         phone.tap("Got it")
     phone.tap("Start")
-    phone.see("left")
-    time.sleep(1.5)
+    if phone.any_of("The ring is the time left", "min left") == "min left":
+        time.sleep(1.5)
     if phone.look("Got it"):
         phone.tap("Got it")
     phone.shot("timer")
@@ -334,33 +352,53 @@ def check(phone, apk, restart):
     phone.shot("the-year-light")
 
     if restart:
-        step("a restart, and a call before the first unlock")
+        step("a restart, and a must that rings before the first unlock")
         phone.tap("Today")
         phone.tap("Add something")
         time.sleep(1.5)
         due = (phone.clock() + dt.timedelta(minutes=5)).replace(second=0)
-        phone.type(f"Stretch today {due:%H:%M} 10 min")
+        phone.type(f"Stretch today {due:%H:%M} 10 min must")
+        phone.shot("a-must")
         phone.tap("Add to today")
         phone.see("Stretch")
+        if phone.pin and sh("getprop ro.crypto.type").strip() != "file":
+            # Old phones ask for the PIN before Android starts, and until then no app can do anything.
+            phone.take_pin_off()
         adb("reboot")
         time.sleep(20)
         started(calm=5)
         locked = locked_storage()
         print("   nobody has unlocked the phone yet" if locked else "   this phone opens its storage by itself")
-        if APP not in sh("dumpsys alarm") and phone.clock() < due:
-            raise Failed("The alarms were not set again after a restart")
+        # Android tells every app about the restart, one after the other, and that takes a while.
+        up = time.time()
+        while APP not in sh("dumpsys alarm"):
+            if time.time() > up + 150:
+                raise Failed("The alarms were not set again after a restart")
+            time.sleep(2)
+        print(f"   the alarms are set again, {time.time() - up:.0f} s after the phone was up")
         while phone.clock() < due + dt.timedelta(seconds=8):
             time.sleep(1)
         if "Stretch" not in sh("dumpsys notification --noredact"):
             raise Failed("The call after the restart did not come")
         phone.wake()
         phone.shot("the-call-after-a-restart")
+        phone.key(223)
+        while phone.clock() < due + dt.timedelta(minutes=6, seconds=6):
+            time.sleep(2)
+        front = phone.front()
+        phone.shot("the-full-alarm-after-a-restart")
+        if "AlarmActivity" not in front:
+            raise Failed(f"The full alarm did not take over the screen after the restart: {front}")
         if locked and not locked_storage():
             raise Failed("The phone was unlocked in the meantime, so this proves nothing")
+        phone.pull()
+        time.sleep(3)
+        phone.shot("started-from-the-lock-screen")
         phone.unlock()
-        time.sleep(4)
+        time.sleep(5)
         sh(f"am start -W -n {MAIN}")
         phone.see("Stretch")
+        phone.see("Focus")
         phone.shot("after-the-restart")
 
 

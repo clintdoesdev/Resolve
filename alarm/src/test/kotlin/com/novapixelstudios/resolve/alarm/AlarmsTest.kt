@@ -2,6 +2,7 @@ package com.novapixelstudios.resolve.alarm
 
 import android.app.AlarmManager
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -208,6 +209,14 @@ class AlarmsTest {
         alarms.start(item.id)
         assertEquals(1, notices.allNotifications.size, "the call is gone and the timer is there")
         assertTrue(notices.allNotifications.single().extras.getBoolean("android.showChronometer"))
+    }
+
+    @Test
+    fun `Android may not hold an alarm back`() = runBlocking<Unit> {
+        val (item) = day(study)
+        val rings = listOf(Stage.HEADS_UP, Stage.CALL, Stage.FULL_ALARM, Stage.TIME_UP).map { Ring(item.id, it, now.time) } + listOf(Stage.WAKE, Stage.TEST, Stage.CLOSE_DAY).map { Ring(null, it, now.time) }
+        val behaviour = Notification::class.java.getMethod("getForegroundServiceBehavior")
+        for (ring in rings) assertEquals(Notification.FOREGROUND_SERVICE_IMMEDIATE, behaviour.invoke(alarms.notices.of(ring, alarms.saved()).third), "${ring.stage}")
     }
 
     @Test

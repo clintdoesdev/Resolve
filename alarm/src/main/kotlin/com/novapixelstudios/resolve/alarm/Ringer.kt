@@ -29,6 +29,11 @@ internal class Ringer(private val context: Context) {
     private val inCall: Boolean
         get() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
 
+    /** Asks music to wait. In the first moments of the service Android can still say no, so it is asked once more. */
+    private fun takeFocus() {
+        if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) later.postDelayed({ audio.requestAudioFocus(focus) }, 400)
+    }
+
     /** One call: a phrase and a shake. */
     fun call(sound: Sound, onEnd: () -> Unit) {
         stop()
@@ -37,7 +42,7 @@ internal class Ringer(private val context: Context) {
             later.postDelayed(onEnd, 1500)
             return
         }
-        audio.requestAudioFocus(focus)
+        takeFocus()
         play(sound, 1f)
         later.postDelayed(onEnd, sound.ms + 200L)
     }
@@ -45,7 +50,7 @@ internal class Ringer(private val context: Context) {
     /** A round of the full alarm: six rings with a rest between them. The first is at half volume, the fourth at full. */
     fun rounds(rings: Int, plain: Boolean, onRing: (Int) -> Unit, onEnd: () -> Unit) {
         stop()
-        audio.requestAudioFocus(focus)
+        takeFocus()
         fun ring(i: Int) {
             if (i >= rings) {
                 onEnd()
