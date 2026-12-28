@@ -4,8 +4,11 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.database.sqlite.SQLiteFullException
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Now
@@ -27,6 +30,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -61,6 +67,8 @@ class AlarmsTest {
     private val settings = SettingsStore(context)
     private val store = Store.inMemory(context, settings, now)
     private var databaseUsed = false
+    private var full = false
+    private var soundForbidden = false
     private lateinit var alarms: Alarms
     private val manager = shadowOf(context.getSystemService(AlarmManager::class.java))
     private val notices = shadowOf(context.getSystemService(NotificationManager::class.java))
@@ -68,7 +76,10 @@ class AlarmsTest {
     @Before
     fun set() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        alarms = Alarms(context, settings, PlanFile(context, now), now, TestDoors(context)) { databaseUsed = true; store }
+        val phone = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent): ComponentName? = if (soundForbidden) error("Not allowed from the background") else super.startForegroundService(service)
+        }
+        alarms = Alarms(phone, settings, PlanFile(context, now), now, TestDoors(context)) { databaseUsed = true; if (full) throw SQLiteFullException() else store }
         store.changed = { alarms.sync() }
     }
 
@@ -83,6 +94,11 @@ class AlarmsTest {
         assertEquals(now.msAt(ring.at), alarm.triggerAtMs, "the alarm is set for the moment it is about")
         ring.stage to ring.at.toLocalTime()
     }.sortedBy { it.second }
+
+    /** The alarm that is due now goes off. */
+    private suspend fun ring() = alarms.rang(Alarms.ringOf(shadowOf(manager.scheduledAlarms.first { it.triggerAtMs == now.ms() }.operation).savedIntent)!!)
+
+    private fun unlocked(yes: Boolean) = shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(yes)
 
     private suspend fun day(vararg items: Item): List<Item> {
         store.sign(tuesday, items.toList(), acceptTooMuch = true)
@@ -117,8 +133,7 @@ class AlarmsTest {
         val (item) = day(study)
         for ((h, m, next) in listOf(Triple(8, 50, Stage.CALL), Triple(9, 0, Stage.CALL_AGAIN), Triple(9, 3, Stage.FULL_ALARM))) {
             at(h, m)
-            val ring = Alarms.ringOf(shadowOf(manager.scheduledAlarms.first { it.triggerAtMs == now.ms() }.operation).savedIntent)!!
-            alarms.rang(ring)
+            ring()
             assertEquals(next, waiting().first().first)
         }
         assertEquals(3, store.rings().first().size, "every ring is in the log")
@@ -158,13 +173,13 @@ class AlarmsTest {
         val (item) = day(study)
         // A restart: Android has dropped every alarm, and the database is still closed.
         manager.scheduledAlarms.toList().forEach { context.getSystemService(AlarmManager::class.java).cancel(it.operation!!) }
-        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        unlocked(false)
         databaseUsed = false
         at(8, 55)
         alarms.sync()
         assertEquals(Stage.CALL to LocalTime.of(9, 0), waiting().first())
         at(9)
-        alarms.rang(Alarms.ringOf(shadowOf(manager.scheduledAlarms.first { it.triggerAtMs == now.ms() }.operation).savedIntent)!!)
+        ring()
         assertEquals(Stage.CALL_AGAIN to LocalTime.of(9, 3), waiting().first())
         at(9, 1)
         assertNotNull(alarms.start(item.id), "Start works on the lock screen")
@@ -172,13 +187,79 @@ class AlarmsTest {
         assertEquals(false, databaseUsed)
 
         // The first unlock: what happened is written down, with the times it happened at.
-        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(true)
+        unlocked(true)
         at(9, 20)
         alarms.sync()
         val running = store.item(item.id).first()!!
         assertEquals(State.RUNNING, running.state)
         assertEquals(now.msAt(tuesday.atTime(9, 1)), running.startedAt)
         assertEquals(listOf("CALL"), store.rings().first().map { it.stage })
+    }
+
+    @Test
+    fun `two alarms in the same minute are both written down before the first unlock`() = runBlocking<Unit> {
+        repeat(20) { round ->
+            unlocked(true)
+            now.time = tuesday.plusDays(round.toLong()).atTime(6, 0)
+            val date = now.today()
+            store.sign(date, listOf(study.copy(day = date), study.copy(day = date, title = "Call landlord", must = false)), acceptTooMuch = true)
+            unlocked(false)
+            now.time = date.atTime(9, 0)
+            store.items(date).first().map { async(Dispatchers.Default) { alarms.rang(Ring(it.id, Stage.CALL, now.time)) } }.awaitAll()
+            assertEquals(2, alarms.saved().log.size, "round $round")
+            assertEquals(List(2) { Stage.CALL_AGAIN to LocalTime.of(9, 3) }, waiting().take(2), "round $round")
+            unlocked(true)
+            alarms.sync()
+            assertEquals(emptyList(), alarms.saved().log, "it is all in the database now")
+        }
+        assertEquals(40, store.rings().first().size)
+    }
+
+    @Test
+    fun `a phone that is full still rings, and goes on to the next call`() = runBlocking<Unit> {
+        val (item) = day(study)
+        full = true
+        for ((h, m, next) in listOf(Triple(8, 50, 0), Triple(9, 0, 3), Triple(9, 3, 6))) {
+            at(h, m)
+            ring()
+            assertNotNull(shadowOf(context).nextStartedService, "it rings")
+            assertEquals(LocalTime.of(9, next), waiting().first().second, "and not again at once")
+        }
+        assertNull(alarms.start(item.id), "nothing can be saved, and nothing breaks")
+        full = false
+        assertEquals(State.RUNNING, alarms.start(item.id)?.state)
+    }
+
+    @Test
+    fun `an answer from before the first unlock waits until the database takes it`() = runBlocking<Unit> {
+        val (item) = day(study)
+        unlocked(false)
+        at(9, 1)
+        alarms.start(item.id)
+        unlocked(true)
+        full = true
+        alarms.sync()
+        assertEquals(Stage.TIME_UP to LocalTime.of(10, 31), waiting().first(), "the timer goes on")
+        assertEquals(State.OPEN, store.item(item.id).first()?.state)
+        full = false
+        alarms.sync()
+        assertEquals(now.msAt(tuesday.atTime(9, 1)), store.item(item.id).first()?.startedAt)
+    }
+
+    @Test
+    fun `a phone that forbids the sound still shows the alarm, and it can ring from its page`() = runBlocking<Unit> {
+        day(study)
+        soundForbidden = true
+        for ((h, m) in listOf(8 to 50, 9 to 0, 9 to 3, 9 to 6)) {
+            at(h, m)
+            ring()
+        }
+        assertNotNull(notices.allNotifications.single().fullScreenIntent)
+        assertEquals(Stage.FULL_ALARM to LocalTime.of(9, 13), waiting().first(), "the next round comes")
+        assertNull(shadowOf(context).nextStartedService)
+        soundForbidden = false
+        alarms.soundHere(Ring(1, Stage.FULL_ALARM, now.time))
+        assertNotNull(shadowOf(context).nextStartedService)
     }
 
     @Test

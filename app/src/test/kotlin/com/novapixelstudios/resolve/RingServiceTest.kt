@@ -2,7 +2,11 @@ package com.novapixelstudios.resolve
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
 import android.os.Looper
+import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.alarm.RingService
 import com.novapixelstudios.resolve.planner.Item
@@ -10,6 +14,8 @@ import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.Reason
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
+import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.widgets.Widgets
 import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -17,6 +23,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -24,6 +31,20 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAppWidgetManager
+
+/** Before the first unlock Android answers a question about widgets with an error, and so does this one. */
+@Implements(AppWidgetManager::class)
+class NoHomeScreenYet : ShadowAppWidgetManager() {
+    @Implementation
+    override fun getAppWidgetIds(provider: ComponentName): IntArray {
+        check(ApplicationProvider.getApplicationContext<TestApp>().graph.unlocked) { "User 0 must be unlocked for widgets to be available" }
+        return super.getAppWidgetIds(provider)
+    }
+}
 
 /** The service that rings, with everything it leaves in the list of notifications. */
 @RunWith(RobolectricTestRunner::class)
@@ -103,6 +124,41 @@ class RingServiceTest {
         assertEquals(setOf("Write case study 3", "Call landlord"), notices.map { it.title }.toSet())
         assertNotNull(notices.single { it.title == "Write case study 3" }.fullScreenIntent)
         assertEquals(study, app.graph.alarms.ringing.value?.ring?.itemId)
+    }
+
+    @Test
+    @Config(shadows = [NoHomeScreenYet::class])
+    fun `after a restart it rings and can be started before the first unlock`() {
+        val users = shadowOf(app.getSystemService(UserManager::class.java))
+        users.setUserUnlocked(false)
+        app.onCreate()
+        ring(study, Stage.FULL_ALARM)
+        assertEquals("Write case study 3", notices.single().title)
+        runBlocking {
+            Widgets.refresh(app)
+            app.graph.alarms.start(study)
+        }
+        soon()
+        assertTrue(notices.single().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertEquals(State.OPEN, runBlocking { app.graph.store.item(study).first() }?.state)
+
+        // The PIN is given, and the database hears what happened.
+        users.setUserUnlocked(true)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+        soon()
+        runBlocking { withTimeout(5000) { app.graph.store.item(study).first { it?.state == State.RUNNING } } }
+    }
+
+    @Test fun `the page of an alarm rings only when nothing else does`() {
+        val page = AppDoors(app).alarm(Ring(study, Stage.FULL_ALARM, app.now.time))
+        fun open() = Robolectric.buildActivity(AlarmActivity::class.java, page).use { it.create() }
+        ring(study, Stage.FULL_ALARM)
+        open()
+        assertNull(shadowOf(app).nextStartedService)
+        app.graph.alarms.silence()
+        soon()
+        open()
+        assertEquals(RingService::class.java.name, shadowOf(app).nextStartedService.component?.className)
     }
 
     @Test fun `something answered a moment ago does not ring`() {

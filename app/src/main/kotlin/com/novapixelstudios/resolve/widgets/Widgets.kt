@@ -67,7 +67,12 @@ object Widgets {
      */
     suspend fun refresh(context: Context): Unit = turn.withLock {
         val manager = AppWidgetManager.getInstance(context) ?: return
-        val there = kinds.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }.filterValues { it.isNotEmpty() }
+        val there = try {
+            kinds.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }.filterValues { it.isNotEmpty() }
+        } catch (_: IllegalStateException) {
+            // Nobody has unlocked the phone since it started, so there is no home screen yet. Android asks for the widgets later.
+            return
+        }
         if (there.isEmpty()) return
         val glimpse = glimpse(context) ?: return
         there.forEach { (kind, ids) -> manager.updateAppWidget(ids, draw(context, kind, glimpse)) }

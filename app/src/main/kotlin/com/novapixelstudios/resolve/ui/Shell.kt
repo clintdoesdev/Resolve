@@ -1,5 +1,7 @@
 package com.novapixelstudios.resolve.ui
 
+import android.database.SQLException
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -83,6 +85,9 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
             block()
         } catch (e: RuleBroken) {
             say(e.message ?: "That does not work")
+        } catch (e: SQLException) {
+            Log.w("RESOLVE", "Not saved", e)
+            say("That was not saved. The phone may be full")
         }
     }
 

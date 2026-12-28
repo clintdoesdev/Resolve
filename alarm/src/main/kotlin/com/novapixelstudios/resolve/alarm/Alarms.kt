@@ -4,10 +4,11 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.database.SQLException
 import android.net.Uri
 import android.os.Build
 import android.os.UserManager
-import androidx.core.content.ContextCompat
+import android.util.Log
 import androidx.core.content.edit
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.PlanFile
@@ -25,6 +26,7 @@ import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +65,9 @@ class Alarms(
     private val users = context.getSystemService(UserManager::class.java)
     private val one = Mutex()
     private val replaying = AtomicBoolean(false)
+
+    /** When each item last rang, also when that could not be written down. Without it, the same call would come again at once. */
+    private val rung = ConcurrentHashMap<Long, LocalDateTime>()
     private val keys = context.createDeviceProtectedStorageContext().getSharedPreferences("alarms", Context.MODE_PRIVATE)
     val notices = Notices(context, now, doors, Say(now))
 
@@ -75,13 +80,28 @@ class Alarms(
     // ---- setting alarms
 
     suspend fun sync() {
-        if (open) replay()
+        // Asked once: the phone can be unlocked while this runs, and what happened before that has to be replayed first.
+        val open = open
+        if (open) careful { replay() }
         one.withLock {
-            val saved = if (open) refreshed() else file.read()
-            set(saved.plan.next(now.local(), now::localAt))
+            val saved = (if (open) careful { refreshed() } else null) ?: file.read()
+            set(saved.plan.copy(lastRings = latest(saved.plan.lastRings)).next(now.local(), now::localAt))
             notices.follow(saved, now.ms())
             if (isSettled(sounding.value?.ring, saved)) RingService.stop()
         }
+    }
+
+    private fun latest(known: Map<Long, LocalDateTime>): Map<Long, LocalDateTime> = known + rung.filter { (id, at) -> known[id]?.isBefore(at) != false }
+
+    /**
+     * For everything that goes through the database. When a phone is full, or its database can not be opened, that must not
+     * take the alarms along: they go on with what the file and the memory still know.
+     */
+    private suspend fun <T> careful(work: suspend () -> T): T? = try {
+        work()
+    } catch (e: SQLException) {
+        Log.w("RESOLVE", "The database did not take it", e)
+        null
     }
 
     /** True when what is ringing has had its answer, or was put off. */
@@ -108,7 +128,7 @@ class Alarms(
             } catch (_: RuleBroken) {
                 // It was answered some other way in the meantime. That answer stands.
             }
-            file.write(file.read().copy(log = emptyList(), answers = emptyList()))
+            file.update { it.copy(log = it.log - early.log.toSet(), answers = it.answers - early.answers.toSet()) }
         } finally {
             replaying.set(false)
         }
@@ -117,11 +137,10 @@ class Alarms(
     /** Brings the file up to date with the database. */
     private suspend fun refreshed(): SavedPlan {
         val db = store()
-        val at = now.local()
-        val plan = db.plan(tests = file.read().plan.tests.filter { it > at })
-        val saved = SavedPlan(plan, plan.items.mapNotNull { item -> db.lineOf(item)?.let { item.id to it } }.toMap())
-        file.write(saved)
-        return saved
+        val plan = db.plan()
+        val lines = plan.items.mapNotNull { item -> db.lineOf(item)?.let { item.id to it } }.toMap()
+        // The tests of a night live only in the file, and so does what still has to be replayed.
+        return file.update { old -> old.copy(plan = plan.copy(tests = old.plan.tests.filter { it > now.local() }), lines = lines) }
     }
 
     private fun set(due: List<Due>) {
@@ -157,18 +176,31 @@ class Alarms(
     suspend fun rang(ring: Ring) {
         val at = now.ms()
         val saved = file.read()
-        val item = ring.itemId?.let { id -> saved.plan.items.firstOrNull { it.id == id } }
+        val item = saved.plan.item(ring.itemId)
         val stale = ring.itemId != null && (item == null || item.state.answered)
         if (!stale) {
-            val row = RingRow(0, ring.itemId, item?.title ?: Say.stage(ring.stage), ring.stage.name, ring.round, ring.loud, now.msAt(ring.at), at)
-            if (open) store().log(row) else file.write(saved.logged(row, at))
+            // First the sound, then the log. Whatever goes wrong with writing it down, it rang.
             val silent = ring.stage == Stage.TEST && !ring.loud
-            if (!silent) {
-                if (ring.loud) ContextCompat.startForegroundService(context, RingService.intent(context, ring)) else notices.show(ring, saved)
-            }
+            if (!silent && !(ring.loud && sound(ring))) notices.show(ring, saved)
+            item?.let { rung[it.id] = now.localAt(at) }
+            val row = RingRow(0, ring.itemId, item?.title ?: Say.stage(ring.stage), ring.stage.name, ring.round, ring.loud, now.msAt(ring.at), at)
+            if (open) careful { store().log(row) } else file.update { it.logged(row, at) }
         }
         sync()
     }
+
+    /**
+     * Starts the sound. False when this phone does not let an app do that by itself, which can happen on Android 12 with
+     * exact alarms switched off. Then there is only the notification, and [soundHere] once its page is open.
+     */
+    private fun sound(ring: Ring): Boolean = try {
+        context.startForegroundService(RingService.intent(context, ring)) != null
+    } catch (_: IllegalStateException) {
+        false
+    }
+
+    /** Called when the page of a full alarm opens. It is on the screen now, so nothing forbids the sound any more. */
+    fun soundHere(ring: Ring) { if (ringing.value == null) sound(ring) }
 
     private fun SavedPlan.logged(row: RingRow, at: Long): SavedPlan {
         val id = row.itemId ?: return copy(log = log + row)
@@ -194,7 +226,7 @@ class Alarms(
     }
 
     /** A second tap on an old notification breaks a rule. That is fine: the first one counted. */
-    private suspend fun <T> quietly(block: suspend () -> T?): T? = try { block() } catch (_: RuleBroken) { null }
+    private suspend fun <T> quietly(block: suspend () -> T?): T? = try { careful(block) } catch (_: RuleBroken) { null }
 
     /** Stops the sound of this round. The item stays open, and the next round still comes. */
     fun silence() = RingService.stop()
@@ -212,15 +244,13 @@ class Alarms(
         val wake = until ?: from.toLocalDate().atTime(settings.now.hours.wake).let { if (it.isBefore(from.plusHours(2))) it.plusDays(1) else it }
         val gap = java.time.Duration.between(from, wake).dividedBy(count.toLong())
         val times = List(count) { from.plus(gap.multipliedBy(it.toLong())).withNano(0) }
-        val saved = file.read()
-        file.write(saved.copy(plan = saved.plan.copy(tests = times)))
+        file.update { it.copy(plan = it.plan.copy(tests = times)) }
         sync()
         return times.last()
     }
 
     suspend fun cancelNight() {
-        val saved = file.read()
-        file.write(saved.copy(plan = saved.plan.copy(tests = emptyList())))
+        file.update { it.copy(plan = it.plan.copy(tests = emptyList())) }
         sync()
     }
 

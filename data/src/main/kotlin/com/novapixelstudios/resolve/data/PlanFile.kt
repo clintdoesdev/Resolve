@@ -6,6 +6,7 @@ import com.novapixelstudios.resolve.planner.Hours
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Plan
 import java.io.File
+import java.io.IOException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -74,16 +75,22 @@ class PlanFile(context: Context, private val now: Now) {
             lines = saved.lines, lastRings = p.lastRings.mapValues { now.msAt(it.value) }, tests = p.tests.map(now::msAt),
             log = saved.log, answers = saved.answers,
         )
-        val out = file.startWrite()
+        // A phone that is full keeps the old file, and the alarms go on from there.
+        val out = try { file.startWrite() } catch (_: IOException) { return }
         try {
             out.write(json.encodeToString(PlanRow.serializer(), row).encodeToByteArray())
             file.finishWrite(out)
-        } catch (e: java.io.IOException) {
+        } catch (_: IOException) {
             file.failWrite(out)
         }
     }
 
+    /** Reads, changes and writes in one go, so that two alarms in the same minute do not undo each other. */
+    @Synchronized
+    fun update(by: (SavedPlan) -> SavedPlan): SavedPlan = by(read()).also(::write)
+
     /** Changes one item in the file, for answers that come before the first unlock. */
+    @Synchronized
     fun change(id: Long, answer: String, at: Long, by: (Item) -> Item): Item? {
         val saved = read()
         val item = saved.plan.items.firstOrNull { it.id == id } ?: return null

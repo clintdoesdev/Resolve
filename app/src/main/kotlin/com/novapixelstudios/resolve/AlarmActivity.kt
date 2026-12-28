@@ -34,7 +34,8 @@ class AlarmActivity : ComponentActivity() {
         }
         bars(dark = true)
         ring = Alarms.ringOf(intent)
-        if (ring == null) return finish()
+        val due = ring ?: return finish()
+        if (savedInstanceState == null) graph.alarms.soundHere(due)
         setContent {
             val dark = isDark(graph)
             LaunchedEffect(dark) { bars(dark) }

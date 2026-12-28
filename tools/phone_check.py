@@ -209,7 +209,11 @@ class Phone:
 
     def crashed(self):
         log = adb("logcat", "-b", "crash", "-d")
-        return log if APP in log else ""
+        if APP in log:
+            return log
+        # What the app caught itself is a mistake too.
+        caught = adb("logcat", "-d", "-s", "RESOLVE:W").splitlines()
+        return "\n".join(line for line in caught if not line.startswith("---"))
 
 
 def check(phone, apk, restart):

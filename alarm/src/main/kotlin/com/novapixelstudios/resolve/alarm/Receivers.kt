@@ -3,6 +3,7 @@ package com.novapixelstudios.resolve.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,12 +11,17 @@ import kotlinx.coroutines.launch
 
 private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-/** Keeps the phone awake until [work] is done. Android allows about ten seconds, and this takes a fraction of one. */
+/**
+ * Keeps the phone awake until [work] is done. Android allows about ten seconds, and this takes a fraction of one. If it
+ * fails, that is logged and the app stays up, because an alarm may be ringing in it.
+ */
 private fun BroadcastReceiver.work(work: suspend () -> Unit) {
     val result = goAsync()
     scope.launch {
         try {
             work()
+        } catch (e: Exception) {
+            Log.e("RESOLVE", "Work in the background failed", e)
         } finally {
             result.finish()
         }
