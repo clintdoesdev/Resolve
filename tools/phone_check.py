@@ -4,8 +4,8 @@
     python3 tools/phone_check.py resolve-preview.apk --out pictures
 
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
-the screen off, the timer, the full alarm over the lock screen, and a restart. It fails when something is missing or
-crashes. The preview app is separate from the real one, so nothing of yours is touched.
+the screen off, the timer, the full alarm over the lock screen, the same with battery use set to Restricted, and a restart.
+It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
 
 An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock. After the restart a must has to
 call and then ring in full before anyone has unlocked the phone, and be started from there. On your own phone, set the
@@ -203,6 +203,23 @@ class Phone:
         if self.guarded():
             raise Failed("The phone could not be unlocked")
 
+    def sleep_deeply(self):
+        """Sends the phone into the sleep it has after hours on a table. Android refuses that when an alarm clock is near."""
+        sh("dumpsys battery unplug")
+        sh("dumpsys deviceidle enable all")
+        sh("dumpsys deviceidle force-idle deep")
+        sh(f"am make-uid-idle {APP}")
+        return sh("dumpsys deviceidle get deep").strip()
+
+    def sleep_normally(self):
+        sh("dumpsys deviceidle unforce")
+        sh("dumpsys battery reset")
+
+    def restrict(self, on):
+        """What the battery settings of Android call "Restricted"."""
+        sh(f"cmd appops set {APP} RUN_ANY_IN_BACKGROUND {'ignore' if on else 'allow'}")
+        sh(f"am set-standby-bucket {APP} {'restricted' if on else 'active'}")
+
     def front(self):
         lines = [l for l in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in l]
         return " ".join(lines)
@@ -216,6 +233,31 @@ class Phone:
         return "\n".join(line for line in caught if not line.startswith("---"))
 
 
+def ring_a_test(phone, picture):
+    """From the alarm check: one real alarm, with the screen off and the phone locked."""
+    for _ in range(4):
+        if phone.look("Ring a test"):
+            break
+        sh(f"input swipe {phone.w // 2} {int(phone.h * .75)} {phone.w // 2} {int(phone.h * .3)} 300")
+        time.sleep(0.6)
+    phone.tap("Ring a test")
+    phone.key(223)
+    sh(f"am make-uid-idle {APP}")
+    time.sleep(14)
+    front = phone.front()
+    sounds = "isForeground=true" in sh(f"dumpsys activity services {APP}")
+    phone.shot(picture)
+    if "AlarmActivity" not in front:
+        raise Failed(f"The alarm did not take over the screen: {front}")
+    if not sounds:
+        raise Failed("The alarm's page is there, but the service that makes the sound is not")
+    print("   it rings, and is over the lock screen" if phone.guarded() else "   it rings. The phone was not locked")
+    phone.pull("Swipe up to stop", after=2)
+    if "AlarmActivity" in phone.front():
+        raise Failed("Pulling the glass up did not stop the test")
+    phone.unlock()
+
+
 def check(phone, apk, restart):
     def step(name):
         print("·", name, flush=True)
@@ -223,7 +265,7 @@ def check(phone, apk, restart):
     step("install")
     adb("uninstall", APP)
     for _ in range(3):
-        said = adb("install", "-r", "-g", apk, timeout=300)
+        said = adb("install", "-r", apk, timeout=300)
         if "Success" in said:
             break
         print("  ", said.strip())
@@ -252,6 +294,13 @@ def check(phone, apk, restart):
     phone.tap("Next")
     phone.see("Alarm check")
     phone.shot("alarm-check")
+    if phone.look("Fix notifications"):
+        # Newer phones ask everybody, so this is allowed the way a person does it.
+        phone.tap("Fix notifications")
+        phone.see("send you notifications")
+        phone.shot("the-phone-asks")
+        phone.tap("ALLOW" if phone.look("ALLOW") else "Allow")
+        phone.see("All calls allowed")
     phone.tap(phone.any_of("Later", "Go to my day"))
 
     step("tips")
@@ -291,15 +340,18 @@ def check(phone, apk, restart):
     if APP not in sh("dumpsys alarm"):
         raise Failed("No alarm is set")
 
-    step("a call with the screen off")
+    step("a call with the screen off, on a phone that wants to sleep")
     phone.lock_with_pin()
     phone.key(223)
+    state = phone.sleep_deeply()
     while phone.clock() < due + dt.timedelta(seconds=6):
         time.sleep(1)
+    print("   it came out of deep sleep" if state == "IDLE" else "   with this alarm coming, Android stays out of deep sleep")
     if "Call landlord" not in sh("dumpsys notification --noredact"):
         raise Failed("The call did not come")
     phone.wake()
     phone.shot("the-call-on-the-lock-screen")
+    phone.sleep_normally()
     phone.unlock()
 
     step("the timer")
@@ -321,24 +373,15 @@ def check(phone, apk, restart):
 
     step("the full alarm over the lock screen")
     phone.tap("Alarm check")
-    phone.see("silence your alarms" if not phone.look("lets alarms through") else "lets alarms through")
-    for _ in range(4):
-        if phone.look("Ring a test"):
-            break
-        sh(f"input swipe {phone.w // 2} {int(phone.h * .75)} {phone.w // 2} {int(phone.h * .3)} 300")
-        time.sleep(0.6)
-    phone.tap("Ring a test")
-    phone.key(223)
-    time.sleep(14)
-    front = phone.front()
-    phone.shot("full-alarm")
-    if "AlarmActivity" not in front:
-        raise Failed(f"The alarm did not take over the screen: {front}")
-    print("   it is over the lock screen" if phone.guarded() else "   the phone was not locked")
-    phone.pull("Swipe up to stop", after=2)
-    if "AlarmActivity" in phone.front():
-        raise Failed("Pulling the glass up did not stop the test")
-    phone.unlock()
+    phone.any_of("silence your alarms", "lets alarms through")
+    ring_a_test(phone, "full-alarm")
+
+    if int(sh("getprop ro.build.version.sdk")) >= 28:
+        step("the same, with battery use set to Restricted")
+        phone.restrict(True)
+        sh(f"am start -W -n {MAIN}")
+        ring_a_test(phone, "full-alarm-restricted")
+        phone.restrict(False)
 
     step("the alarm log")
     sh(f"am start -W -n {MAIN}")

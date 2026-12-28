@@ -137,7 +137,7 @@ fun Shell.sign(draft: DraftModel) {
             delay(240)
             glass.ease(Part.GLOW, 1f, 8f)
             glass.closeRing(Sound.SIGN.lands - 240)
-            store.sign(draft.date, draft.picked, acceptTooMuch = draft.accepted)
+            if (!did { store.sign(draft.date, draft.picked, acceptTooMuch = draft.accepted) }) return@later glass.waitBelow()
             delay(Sound.SIGN.lands - 240L)
             glass.light(Light.LIME)
             glass.shake(.05f)
@@ -146,9 +146,6 @@ fun Shell.sign(draft: DraftModel) {
             drafts.remove(draft.date)
             nav.start(Route.Today)
             copyMusts(draft.musts)
-        } catch (e: com.novapixelstudios.resolve.planner.RuleBroken) {
-            say(e.message ?: "That did not work")
-            glass.waitBelow()
         } finally {
             glass.pullDone()
             glass.marbles.clear()

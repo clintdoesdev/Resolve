@@ -95,14 +95,14 @@ fun AlarmCheckPage(first: Boolean) {
     val settings by shell.graph.settings.flow.live(shell.settings)
     val checks = remember(round, settings.autoStart) { health.checks(settings.autoStart).sortedBy { it.ok } }
     val bad = checks.count { !it.ok }
-    var opened by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf(emptySet<Switch>()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> round++; if (!ok) context.openFirst(health.pages(Switch.NOTIFICATIONS)) }
 
     fun fix(switch: Switch) {
         when {
             switch == Switch.VOLUME -> { health.raiseVolume(); round++ }
             switch == Switch.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> { if (switch == Switch.AUTO_START) opened = true; context.openFirst(health.pages(switch)) }
+            else -> { opened = opened + switch; context.openFirst(health.pages(switch)) }
         }
     }
 
@@ -118,10 +118,23 @@ fun AlarmCheckPage(first: Boolean) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             checks.forEach { check ->
-                CheckRow(check, onFix = { fix(check.switch) }, extra = if (check.switch == Switch.AUTO_START && !check.ok && opened) ({
-                    Small("Find RESOLVE in the list and switch it on. Android can’t tell the app if you did, so say it here.", size = 15)
-                    SoftPill("It is on", Modifier.fillMaxWidth(), Icons.Check) { shell.graph.settings.update { it.copy(autoStart = true) }; shell.tick() }
-                }) else null)
+                // Someone who comes back without having found it gets told what to look for.
+                val help: (@Composable () -> Unit)? = if (check.ok || check.switch !in opened) null else when (check.switch) {
+                    Switch.AUTO_START -> ({
+                        Small("Switch RESOLVE on in the list, or look for Auto start on its own page, and for Background launch under Other permissions. The app can’t check it, so say it here.", size = 15)
+                        SoftPill("It is on", Modifier.fillMaxWidth(), Icons.Check) { shell.graph.settings.update { it.copy(autoStart = true) }; shell.tick() }
+                    })
+                    Switch.BATTERY -> ({
+                        Small(
+                            // Newer phones hide the choice behind the words next to a switch.
+                            if (Build.VERSION.SDK_INT >= 35) "Choose RESOLVE in the list. Tap the words Allow background usage, not the switch, and then Unrestricted."
+                            else "Choose RESOLVE in the list, then Unrestricted or Don’t optimise. If it is not there, switch the list to All apps.",
+                            size = 15,
+                        )
+                    })
+                    else -> null
+                }
+                CheckRow(check, onFix = { fix(check.switch) }, extra = help)
             }
         }
         TryIt(shell)

@@ -26,11 +26,12 @@ class Health(private val context: Context) {
     /** Phones that close apps in the background unless they are allowed to start by themselves. Nobody can look this up from inside an app. */
     val needsAutoStart: Boolean = Build.MANUFACTURER.lowercase() in STRICT || Build.BRAND.lowercase() in STRICT
 
+    /** The most important first: without notifications there is nothing to see at all. */
     fun checks(autoStartDone: Boolean): List<Check> = buildList {
+        add(Check(Switch.NOTIFICATIONS, notificationsOn()))
         add(Check(Switch.BATTERY, context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)))
         if (needsAutoStart) add(Check(Switch.AUTO_START, autoStartDone))
         add(Check(Switch.EXACT, Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()))
-        add(Check(Switch.NOTIFICATIONS, notificationsOn()))
         add(Check(Switch.FULL_SCREEN, Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || notices.canUseFullScreenIntent()))
         add(Check(Switch.VOLUME, audio.getStreamVolume(AudioManager.STREAM_ALARM) * 2 >= audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)))
         add(Check(Switch.DO_NOT_DISTURB, notices.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_NONE))

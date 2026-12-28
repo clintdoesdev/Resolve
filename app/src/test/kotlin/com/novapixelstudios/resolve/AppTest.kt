@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBuild
 
 /** Uses the app the way a person does: what can be read is read, and what can be pressed is pressed. */
 @RunWith(RobolectricTestRunner::class)
@@ -346,6 +348,34 @@ class AppTest {
     }
 
     // ---- promises
+
+    @Test fun `an Infinix has one more setting, and the app has to be told about it`() {
+        ShadowBuild.setManufacturer("INFINIX MOBILITY LIMITED")
+        ShadowBuild.setBrand("Infinix")
+        welcomed()
+        open(Route.AlarmCheck()) {
+            sees("This phone closes apps that are not on its list")
+            pressLabel("Fix auto start")
+            settle()
+            sees("Switch RESOLVE on in the list")
+            press("It is on")
+            settle()
+            sees("You said it is on")
+        }
+    }
+
+    @Test fun `a setting that was opened and not fixed says what to look for`() {
+        welcomed()
+        open(Route.AlarmCheck()) {
+            sees("Can stop RESOLVE at night")
+            missing("Choose RESOLVE in the list")
+            pressLabel("Fix battery saver")
+            settle()
+            sees("Choose RESOLVE in the list")
+            val opened = generateSequence { shadowOf(app).nextStartedActivity }.map { it.action }.toList()
+            assertTrue(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS in opened, "$opened")
+        }
+    }
 
     @Test fun `the app can not reach the internet`() {
         val wanted = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()

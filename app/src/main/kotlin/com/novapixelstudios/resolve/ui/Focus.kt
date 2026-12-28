@@ -1,5 +1,6 @@
 package com.novapixelstudios.resolve.ui
 
+import android.os.BatteryManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -94,7 +95,8 @@ internal fun part(item: Item, ms: Long): Float = if (item.plannedMs <= 0) 0f els
 fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onDone: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
-        view.keepScreenOn = true
+        // On a charger it is a clock on the desk. Otherwise the screen may sleep: the timer goes on on the lock screen.
+        view.keepScreenOn = view.context.getSystemService(BatteryManager::class.java).isCharging
         onDispose { view.keepScreenOn = false }
     }
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), Alignment.TopCenter) {
@@ -177,14 +179,12 @@ fun Shell.finishFocus(item: Item) {
         try {
             glass.finish()
             sound.play(Sound.DONE)
-            store.done(item.id)
+            if (!did { store.done(item.id) }) return@later nav.start(Route.Today)
             delay(1500)
             if (item.must || (stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE) nav.swap(Route.ProofOf(item.id)) else {
                 nav.start(Route.Today)
                 resolvedIfOver(item.day)
             }
-        } catch (e: com.novapixelstudios.resolve.planner.RuleBroken) {
-            nav.start(Route.Today)
         } finally {
             delay(300)
             finishing = false

@@ -95,7 +95,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
         }
     }
     val view = LocalView.current
-    LaunchedEffect(ringing != null, started) { view.keepScreenOn = ringing != null || started }
+    LaunchedEffect(ringing != null, started) { if (!started) view.keepScreenOn = ringing != null }
 
     fun begin(id: Long) {
         started = true

@@ -52,7 +52,8 @@ android {
         create("preview") {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            // On GitHub it carries the number of the run, so two previews can be told apart in Settings.
+            versionNameSuffix = "-preview" + System.getenv("GITHUB_RUN_NUMBER")?.let { ".$it" }.orEmpty()
             signingConfig = signingConfigs.getByName("preview")
             matchingFallbacks += "release"
         }

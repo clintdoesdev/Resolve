@@ -49,6 +49,8 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 - Only the next alert of an item is ever set. When it fires, the one after it is worked out from scratch.
 - Calls and full alarms use `setAlarmClock()`. Alarms are set again after a restart, before the first unlock, after an update, and when the clock or the time zone changes.
 - The alarm sound plays from the foreground service with `USAGE_ALARM`. Notification channels have no sound of their own, because it could never be changed.
+- **Ring first, write after.** `Alarms.rang` starts the sound before anything goes in the log, and what goes through the database there goes through `careful`. A phone that is full must never keep an alarm quiet.
+- Before the first unlock after a restart there is no database, no home screen and no widget. What is answered on the lock screen then waits in the plan file, and `replay` writes it down at the unlock.
 
 ## Sound
 
@@ -90,7 +92,7 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
 - `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --tests '*ShotsTest'`. `SIZE=+w360dp-h640dp` and `FONT=1.5` draw a small phone and large text.
-- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm and a restart. GitHub runs it on three versions of Android after every push to `main`, and keeps the pictures.
+- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting and a restart. GitHub runs it on three versions of Android after every push to `main`, and keeps the pictures.
 - Never call a change to the alarms finished before that script passes.
 
 ## GitHub

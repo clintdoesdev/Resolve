@@ -80,15 +80,20 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
     fun say(text: String, action: String? = null, onAction: () -> Unit = {}) { notice = Notice(text, action, onAction) }
 
     /** Does something to the data. A broken rule is not an error: it is said in the app's own words. */
-    fun act(block: suspend () -> Unit) = scope.launch {
+    fun act(block: suspend () -> Unit) = scope.launch { did(block) }
+
+    /** The same, for when more follows. False when it was not done, and by then it has been said why. */
+    suspend fun did(block: suspend () -> Unit): Boolean {
         try {
             block()
+            return true
         } catch (e: RuleBroken) {
             say(e.message ?: "That does not work")
         } catch (e: SQLException) {
             Log.w("RESOLVE", "Not saved", e)
             say("That was not saved. The phone may be full")
         }
+        return false
     }
 
     fun later(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)

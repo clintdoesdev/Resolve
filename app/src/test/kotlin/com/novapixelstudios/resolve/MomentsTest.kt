@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowDialog
 
 /** Draws the moments that need a hand: the welcome, the tour, a pull on the glass, the full alarm. Only runs when SHOTS names a folder. */
@@ -86,6 +87,17 @@ class MomentsTest {
             tap("Set up my day"); pass(1500); keep("40-set-up-first")
             tap("Next"); pass(1500); keep("41-alarm-check-first")
             tap("Later"); pass(2500); keep("42-tour-1")
+        }
+    }
+
+    /** The longest the alarm check gets: a phone that closes apps, after a first try. */
+    @Test fun alarmCheck() {
+        ShadowBuild.setBrand("Infinix")
+        app.graph.settings.update { it.copy(theme = theme, welcomed = true, plainGlass = System.getenv("PLAIN") != null) }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.AlarmCheck())).use {
+            opened(); pass(900)
+            for (fix in listOf("Fix auto start", "Fix battery saver")) rule.onNode(hasContentDescription(fix)).performClick()
+            pass(900); keep("43-alarm-check-help")
         }
     }
 
