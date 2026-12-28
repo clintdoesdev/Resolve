@@ -1,1 +1,92 @@
-# Resolve
+<p align="center"><img src="docs/pictures/banner.webp" alt="Five screens of RESOLVE in the dark theme: the year, signing the day, today, the timer and the full alarm" width="100%"></p>
+
+# RESOLVE
+
+**Plan the year. Finish the day.**
+
+[![Build](https://github.com/clintdoesdev/Resolve/actions/workflows/build.yml/badge.svg)](https://github.com/clintdoesdev/Resolve/actions/workflows/build.yml) &nbsp;Android 8 and newer &nbsp;·&nbsp; GPL-3.0 &nbsp;·&nbsp; No account, no ads, no internet permission
+
+RESOLVE is an offline Android planner that makes sure a day gets finished. Give a goal a number for this quarter and a step to repeat. The steps fill your days by themselves, you sign each day in the morning, and the app keeps calling until everything on it is done, moved or dropped.
+
+> **Early version.** Every push runs the tests and then a script that uses the app on Android 8, 14 and 17. What it still needs is weeks on real phones. If an alarm does not ring on yours, [tell me](https://github.com/clintdoesdev/Resolve/issues/new/choose).
+
+## How a day works
+
+<img src="docs/pictures/signing.webp" align="right" width="230" alt="Signing a day: the glass is pulled up, the ring closes and turns green, and the day opens">
+
+1. **Sign it.** In the morning you pick from what your goals ask for and what you added yourself. Three things can be musts. Pull the glass up and the list is locked.
+2. **Do it.** Each thing calls at its time. Start it and a timer runs on your lock screen.
+3. **Answer it.** At night everything open needs one answer: done, moved or dropped. Nothing can be deleted from a signed day, and something that has moved three times has to shrink or go.
+4. **Learn from it.** RESOLVE keeps how long things really take and why they move. When a goal slips, it shows three honest ways out: do more, take longer or aim lower.
+
+You can type the way you talk. "Call landlord tomorrow 10am 15 min" fills in the date, the time and the length.
+
+<br clear="right">
+
+## The alarm
+
+What happens when you ignore something is up to you, for each thing.
+
+| | Quiet | Firm | Relentless |
+| --- | --- | --- | --- |
+| 10 min before | | a heads-up | a heads-up |
+| On time | a call | a call | a call |
+| 3 min late | | a second call | a second call |
+| 6 min late | | a last call | **the full alarm**, over the lock screen, three rounds |
+| After that | | | a reminder every half hour until the day closes |
+
+Only a must can be relentless. Nothing makes a sound at night, on a rest day or during a phone call.
+
+The app itself is quiet. It has eight sounds: five for alerts, and three for done, signed and resolved, which one switch turns off. Buttons, sliders and pages make none.
+
+## Does it ring on your phone?
+
+An alarm app is worth as much as its alarms, and many phones close apps at night. So RESOLVE checks every setting that could silence it and opens the right page to fix it. **Alarm log → Test a whole night** sets twenty silent alarms until morning and shows how late each one was.
+
+| Phone | Android | Result |
+| --- | --- | --- |
+| Emulator, on every push | 8, 14, 17 | A call with the screen off, the full alarm over the lock screen, and every alarm set again after a restart |
+| Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
+
+## Try it
+
+There is no release yet. The newest preview is attached to the last green run of [Build](https://github.com/clintdoesdev/Resolve/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess): open the run, and tap `resolve-preview.apk` at the bottom. GitHub asks you to sign in for that. It installs next to a real release, so the two never mix.
+
+Or build it yourself, with JDK 21 and the Android SDK:
+
+```sh
+git clone https://github.com/clintdoesdev/Resolve.git
+cd Resolve
+./gradlew :app:assemblePreview
+```
+
+## How it is built
+
+Kotlin and Jetpack Compose, in five modules.
+
+| Module | What it does |
+| --- | --- |
+| [`planner`](planner) | The rules: drafting a day, the pace of a goal, what rings next, reading a typed line. Plain Kotlin, without Android and without a clock of its own, so every rule is a fast test. |
+| [`data`](data) | Room, settings and backup. The only way in is `Store`, and every change goes through the rules in one transaction. |
+| [`alarm`](alarm) | Sets one alarm for the next thing that rings and works the rest out when it fires. Survives a restart, even before the first unlock. |
+| [`design`](design) | Both themes, the glass, the sounds and the vibration. |
+| [`app`](app) | The pages, the pop-ups for new users, and four widgets. |
+
+A few choices that shaped it:
+
+- **The glass is one shader.** [`lens.agsl`](design/src/main/res/raw/lens.agsl) bends the whole screen from Android 13 up. Older phones get the same glass without the bend, and so does any phone that can not keep up with it.
+- **No internet permission, and a test that keeps it that way.** That is also why the widgets are plain system widgets: the usual library brings a network permission along.
+- **The pictures above are not mock-ups.** The tests draw every page of the real app, so a change to a page shows up as a change to a picture: `SHOTS=pictures ./gradlew :app:testDebugUnitTest`.
+- **The sounds are recordings.** A Steinway, wine glasses and hand chimes, arranged by [a script](tools/make_sounds.py). The three calls are one phrase that never ends, until something is finished.
+
+<img src="docs/pictures/light.webp" alt="The same screens in the light theme, ending with a resolved day" width="100%">
+
+## Help
+
+Reports from real phones help the most, above all from Infinix, Tecno, Xiaomi, Oppo, Vivo and Huawei. For code, open an issue first when it changes how something works. [`CLAUDE.md`](CLAUDE.md) holds the rules of the app, for people and for coding agents.
+
+## Licence
+
+The code is free under the [GPL-3.0](LICENSE): use it, change it, share it, and keep it open. The name and the logo stay with this app, see [BRAND.md](BRAND.md). Work by others is listed in [LICENSES.md](LICENSES.md).
+
+Made by ClintDoesDev, Nova Pixel Studios.

@@ -67,7 +67,7 @@ class MomentsTest {
             drawBitmap(page, 0f, 0f, null)
             ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { drawColor(0x99000000.toInt()); it.draw(this) }
         }
-        val file = File(File(folder, theme.name.lowercase()).apply { mkdirs() }, "$name.png")
+        val file = File(folder, "${theme.name.lowercase()}/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -97,6 +97,26 @@ class MomentsTest {
             rule.onNode(hasText("Show the tips again")).performScrollTo().performClick()
             for (i in 1..8) { pass(2200); keep("50-tour-$i"); tap(if (i < 8) "Next" else "Start my day") }
             pass(1200); keep("50-tour-9")
+        }
+    }
+
+    /** Pictures 40 ms apart, for the moving picture in the README. Only runs when FILM is set as well, because it takes minutes. */
+    @Test fun film() {
+        assumeTrue(System.getenv("FILM") != null)
+        runBlocking { Seed.fill(app, signed = false) }
+        app.graph.settings.update { it.copy(theme = theme) }
+        var n = 0
+        fun roll(ms: Int) = repeat(ms / 40) { rule.mainClock.advanceTimeBy(40); Thread.sleep(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40)); keep("film/%03d".format(n++)) }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Sign(Seed.today.route))).use {
+            opened(); pass(1500)
+            roll(600)
+            val dome = rule.onNode(hasContentDescription("Swipe up to sign"))
+            dome.performTouchInput { down(center) }
+            // A finger starts slowly, moves fast in the middle and slows down again.
+            for (i in 1..22) { dome.performTouchInput { val e = { t: Float -> t * t * (3 - 2 * t) }; moveBy(Offset(0f, -250f * density * (e(i / 22f) - e((i - 1) / 22f))), delayMillis = 40) }; roll(40) }
+            roll(160)
+            dome.performTouchInput { up() }
+            roll(4400)
         }
     }
 

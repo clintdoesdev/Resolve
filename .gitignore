@@ -19,3 +19,7 @@ keystore.properties
 
 # recordings the sounds are built from (see tools/make_sounds.py)
 recordings/
+
+# pictures from tools/phone_check.py
+pictures/
+!docs/pictures/
