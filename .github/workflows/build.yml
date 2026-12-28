@@ -29,7 +29,7 @@ jobs:
       - name: Tests
         run: ./gradlew :planner:test testDebugUnitTest --stacktrace
       - name: Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintDebug --continue
       - name: Preview app
         run: |
           ./gradlew :app:assemblePreview

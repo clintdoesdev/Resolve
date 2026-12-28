@@ -1,5 +1,6 @@
 package com.novapixelstudios.resolve.design
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
@@ -43,6 +44,8 @@ class Haptics(context: Context, private val on: () -> Boolean) {
         }
     )?.takeIf { it.hasVibrator() }
 
+    /** The numbers in [Feeling] are the platform's own primitives, which lint can not tell from a list. */
+    @SuppressLint("WrongConstant")
     private val rich: Map<Feeling, VibrationEffect> =
         if (vibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Feeling.entries.mapNotNull { feeling ->
