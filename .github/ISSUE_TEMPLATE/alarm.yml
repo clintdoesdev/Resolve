@@ -1,0 +1,51 @@
+name: My alarm did not ring
+description: An alert came late, or did not come at all.
+title: "Alarm: "
+labels: [alarm]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most useful thing you can report. Open **Alarm log** first (the bell on Today, then the list at the top right) and tap **Share the log**.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Maker, model and Android version. The first line of the shared log has all three.
+      placeholder: Infinix Note 40, Android 15, XOS 15
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What happened?
+      options:
+        - It did not ring at all
+        - It rang late
+        - There was only a notification, no full screen
+        - It rang without sound or vibration
+        - It rang when it should have been quiet
+    validations:
+      required: true
+  - type: dropdown
+    id: check
+    attributes:
+      label: Does the alarm check find a problem?
+      options:
+        - "No, it says the phone lets alarms through"
+        - "Yes, and I can not fix it"
+        - "Yes, I have not looked at it yet"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Alarm log
+      description: Attach or paste the shared file. It holds the phone's model, the times, and how late each alert was. The names of your items are not in it.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: A battery saver, a cleaner app, a restart, a call at that time.
