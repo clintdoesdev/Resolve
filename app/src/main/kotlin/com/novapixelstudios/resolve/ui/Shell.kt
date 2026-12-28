@@ -1,0 +1,99 @@
+package com.novapixelstudios.resolve.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.novapixelstudios.resolve.Graph
+import com.novapixelstudios.resolve.Nav
+import com.novapixelstudios.resolve.data.Aim
+import com.novapixelstudios.resolve.data.Settings
+import com.novapixelstudios.resolve.data.Store
+import com.novapixelstudios.resolve.design.Haptics
+import com.novapixelstudios.resolve.design.LensDriver
+import com.novapixelstudios.resolve.design.Notice
+import com.novapixelstudios.resolve.design.SoundKit
+import com.novapixelstudios.resolve.guide.Guide
+import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.RuleBroken
+import com.novapixelstudios.resolve.planner.Step
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** What every page can reach: the data, the glass, the sounds, the way around, and a place to say something short. */
+@Stable
+class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val scope: CoroutineScope) {
+    val store: Store get() = graph.store
+    val sound: SoundKit get() = graph.sound
+    val haptics: Haptics get() = graph.haptics
+    val settings: Settings get() = graph.settings.now
+    val guide = Guide(this)
+
+    /** The time, to the minute. Everything that says "late" or "left" follows it. */
+    var now: LocalDateTime by mutableStateOf(graph.now.local())
+        internal set
+    val today: LocalDate get() = now.toLocalDate()
+
+    /** Every target, loaded once and shared, because half of the pages name a goal. */
+    var aims: List<Aim> by mutableStateOf(emptyList())
+        internal set
+
+    var notice: Notice? by mutableStateOf(null)
+        internal set
+
+    /** The picks for a day that is not signed yet, shared by the two pages that change them. */
+    internal val drafts = mutableStateMapOf<LocalDate, DraftModel>()
+
+    /** True while the signing plays out, so nothing else moves the glass. */
+    var signing: Boolean by mutableStateOf(false)
+        internal set
+
+    /** True while a finished timer closes its ring. */
+    var finishing: Boolean by mutableStateOf(false)
+        internal set
+
+    /** How far the welcome has come, and where on the screen its name is, in dp. */
+    var hello: Hello by mutableStateOf(Hello.WAITS)
+        internal set
+    internal var nameAt = 0f
+
+    /** The day the calendar opens on. */
+    internal var calendarDay: LocalDate? = null
+
+    /** Where the timer's glass should come from, when it grows out of something on the page before. */
+    internal var from: Triple<Float, Float, Float>? = null
+
+    fun say(text: String, action: String? = null, onAction: () -> Unit = {}) { notice = Notice(text, action, onAction) }
+
+    /** Does something to the data. A broken rule is not an error: it is said in the app's own words. */
+    fun act(block: suspend () -> Unit) = scope.launch {
+        try {
+            block()
+        } catch (e: RuleBroken) {
+            say(e.message ?: "That does not work")
+        }
+    }
+
+    fun later(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
+
+    /** Sets the musts in the phone's own Clock app as well, when that is switched on. Set by the activity. */
+    var copyMusts: (List<Item>) -> Unit = {}
+
+    fun aimOf(stepId: Long?): Aim? = if (stepId == null) null else aims.firstOrNull { aim -> aim.steps.any { it.id == stepId } }
+    fun aimOf(item: Item): Aim? = aimOf(item.stepId)
+    fun stepOf(item: Item): Step? = aimOf(item)?.steps?.firstOrNull { it.id == item.stepId }
+}
+
+val LocalShell = staticCompositionLocalOf<Shell> { error("No shell around this page") }
+
+/** The latest value of a flow, for as long as the page can be seen. */
+@Composable
+fun <T> Flow<T>.live(first: T): State<T> = collectAsStateWithLifecycle(first)

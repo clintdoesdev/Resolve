@@ -30,6 +30,16 @@ object Say {
     fun number(x: Double): String =
         if (abs(x - floor(x + 0.5)) < 0.005) String.format(Locale.UK, "%,d", floor(x + 0.5).toLong()) else String.format(Locale.UK, "%,.1f", x)
 
+    /** "Four case studies", "36 runs". */
+    fun amount(n: Double, unit: String): String = (if (n in 1.0..12.0 && n == floor(n)) count(n.toInt()) else number(n)) + " " + if (n == 1.0) one(unit) else unit
+
+    /** "runs" to "run", "case studies" to "case study". Units are typed in the plural. */
+    private fun one(unit: String): String = when {
+        unit.endsWith("ies") -> unit.dropLast(3) + "y"
+        unit.endsWith("s") && !unit.endsWith("ss") && unit.length > 3 -> unit.dropLast(1)
+        else -> unit
+    }
+
     /** "4 a week", or "one every 3 weeks" for slow ones. */
     fun perWeek(rate: Double): String =
         if (rate >= 0.95) "${number(rate)} a week" else floor(1 / rate + 0.5).toInt().let { if (it <= 1) "1 a week" else "one every $it weeks" }

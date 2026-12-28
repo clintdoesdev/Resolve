@@ -11,15 +11,16 @@ enum class PaceState { AHEAD, ON_PACE, SLIPPING, LANDED }
 /** One honest way to deal with a target that is slipping. */
 sealed interface Way {
     val perWeek: Double
+    val by: LocalDate
 
     /** Do more each week and land on time. */
-    data class DoMore(override val perWeek: Double, val by: LocalDate) : Way
+    data class DoMore(override val perWeek: Double, override val by: LocalDate) : Way
 
     /** Keep going as now and land later. */
-    data class TakeLonger(override val perWeek: Double, val by: LocalDate) : Way
+    data class TakeLonger(override val perWeek: Double, override val by: LocalDate) : Way
 
     /** Keep to the plan from now on and end with less. */
-    data class AimLower(override val perWeek: Double, val amount: Double, val by: LocalDate) : Way
+    data class AimLower(override val perWeek: Double, val amount: Double, override val by: LocalDate) : Way
 }
 
 /**

@@ -1,0 +1,225 @@
+package com.novapixelstudios.resolve.widgets
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
+import com.novapixelstudios.resolve.AppDoors
+import com.novapixelstudios.resolve.R
+import com.novapixelstudios.resolve.ResolveApp
+import com.novapixelstudios.resolve.Route
+import com.novapixelstudios.resolve.alarm.AnswerReceiver
+import com.novapixelstudios.resolve.data.Theme
+import com.novapixelstudios.resolve.design.Look
+import com.novapixelstudios.resolve.planner.Day
+import com.novapixelstudios.resolve.planner.DayEnd
+import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
+import com.novapixelstudios.resolve.planner.Record
+import com.novapixelstudios.resolve.planner.Say
+import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.route
+import com.novapixelstudios.resolve.ui.nextUp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.WeekFields
+
+/** What the widgets know about today, read in one go. */
+class Glimpse(
+    val now: LocalDateTime, val ms: Long, val look: Look,
+    val day: Day, val items: List<Item>, val rest: Boolean,
+    /** How each day of the year ended so far. */
+    val ends: Map<LocalDate, DayEnd>,
+) {
+    val today: LocalDate get() = now.toLocalDate()
+    val open: List<Item> get() = items.filter { !it.state.answered }
+
+    /** What is running, or what comes next. */
+    val on: Item? get() = open.firstOrNull { it.state == State.RUNNING && !it.paused } ?: open.firstOrNull { it.state == State.RUNNING } ?: nextUp(open, now.toLocalTime())
+}
+
+/**
+ * The four widgets.
+ *
+ * They are plain system widgets and not a library's, for two reasons: the timer counts down by itself without waking the
+ * app, and nothing here needs a network permission.
+ */
+object Widgets {
+    private val kinds = listOf(NowReceiver::class.java, RingWidgetReceiver::class.java, YearReceiver::class.java, AddReceiver::class.java)
+
+    /** Draws every widget again. Does nothing when there are none, so it can run after every change. */
+    suspend fun refresh(context: Context) {
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        val there = kinds.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }.filterValues { it.isNotEmpty() }
+        if (there.isEmpty()) return
+        val glimpse = glimpse(context) ?: return
+        there.forEach { (kind, ids) -> manager.updateAppWidget(ids, draw(context, kind, glimpse)) }
+    }
+
+    private suspend fun glimpse(context: Context): Glimpse? {
+        val graph = (context.applicationContext as ResolveApp).graph
+        if (!graph.unlocked) return null
+        val s = graph.settings.now
+        val now = graph.now.local()
+        val today = now.toLocalDate()
+        val from = LocalDate.of(today.year, 1, 1)
+        val store = graph.store
+        val days = store.days(from, today).first().associateBy { it.date }
+        val items = store.items(from, today).first().groupBy { it.day }
+        val first = maxOf(from, store.firstSigned().first() ?: today)
+        val dark = when (s.theme) {
+            Theme.DARK -> true
+            Theme.LIGHT -> false
+            Theme.AUTO -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+        return Glimpse(
+            now, graph.now.ms(), if (dark) Look.Dark else Look.Light, store.day(today).first(), items[today].orEmpty(), s.hours.restsOn(today, days[today]),
+            generateSequence(first) { it.plusDays(1) }.takeWhile { it <= today }.associateWith { Record.mark(it, today, days[it], items[it].orEmpty(), s.hours.restsOn(it, days[it])).end },
+        )
+    }
+
+    internal fun draw(context: Context, kind: Class<*>, g: Glimpse): RemoteViews = when (kind) {
+        NowReceiver::class.java -> now(context, g)
+        RingWidgetReceiver::class.java -> ring(context, g)
+        YearReceiver::class.java -> year(context, g)
+        else -> add(context, g)
+    }
+
+    // ---- what is on now
+
+    private fun now(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_now).apply {
+        val item = g.on
+        val signed = g.day.signed
+        fun buttons(first: String, onFirst: PendingIntent, second: String, onSecond: PendingIntent) {
+            setTextViewText(R.id.first, first); setOnClickPendingIntent(R.id.first, onFirst)
+            setTextViewText(R.id.second, second); setOnClickPendingIntent(R.id.second, onSecond)
+        }
+        setViewVisibility(R.id.timer, View.GONE)
+        setViewVisibility(R.id.status, View.VISIBLE)
+        setViewVisibility(R.id.buttons, View.VISIBLE)
+        when {
+            signed && item != null -> {
+                val running = item.state == State.RUNNING
+                val left = item.leftMs(g.ms)
+                setTextViewText(R.id.title, item.title)
+                if (running && !item.paused && left > 0) {
+                    // The launcher counts this down by itself.
+                    setViewVisibility(R.id.timer, View.VISIBLE)
+                    setViewVisibility(R.id.status, View.GONE)
+                    setChronometerCountDown(R.id.timer, true)
+                    setChronometer(R.id.timer, SystemClock.elapsedRealtime() + left, null, true)
+                }
+                val late = Ladder.lateBy(item, g.now)
+                setTextViewText(
+                    R.id.status,
+                    when {
+                        item.paused -> "Paused, ${Say.minutes(((left + 59_999) / 60_000).toInt())} left"
+                        running -> "Time is up"
+                        item.start == null -> "Any time, ${Say.minutes(item.minutes)}"
+                        late >= 1 -> "Since ${Say.time(item.start!!)}"
+                        else -> "Next, ${Say.time(item.start!!)}"
+                    },
+                )
+                val focus = open(context, Route.Focus(item.id))
+                buttons(if (running) "Focus" else "Start", if (running) focus else answer(context, AnswerReceiver.START, item.id), "Done", answer(context, AnswerReceiver.DONE, item.id))
+                setOnClickPendingIntent(android.R.id.background, if (running) focus else open(context, Route.Today))
+            }
+            signed -> {
+                setTextViewText(R.id.status, "Today")
+                setTextViewText(R.id.title, if (g.day.closed) "Resolved" else "Nothing left")
+                setViewVisibility(R.id.buttons, View.GONE)
+                setOnClickPendingIntent(android.R.id.background, open(context, Route.Today))
+            }
+            g.rest && g.items.isEmpty() -> {
+                setTextViewText(R.id.status, "Today")
+                setTextViewText(R.id.title, "Rest day")
+                setViewVisibility(R.id.buttons, View.GONE)
+                setOnClickPendingIntent(android.R.id.background, open(context, Route.Today))
+            }
+            else -> {
+                val day = g.today.route
+                setTextViewText(R.id.status, if (g.open.isEmpty()) "Nothing planned yet" else "${Say.things(g.open.size)} planned")
+                setTextViewText(R.id.title, "Sign the day")
+                buttons("Pick", open(context, Route.Pick(day)), "Sign", open(context, Route.Sign(day)))
+                setOnClickPendingIntent(android.R.id.background, open(context, Route.Sign(day)))
+            }
+        }
+    }
+
+    // ---- the day as a ring
+
+    private fun ring(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_ring).apply {
+        val answered = g.items.size - g.open.size
+        val part = if (!g.day.signed || g.items.isEmpty()) 0f else answered.toFloat() / g.items.size
+        card(g.look)
+        setImageViewBitmap(R.id.picture, Pictures.ring(part, g.look.lime.toArgb(), Pictures.over(g.look)))
+        setTextViewText(R.id.title, if (g.day.signed) "$answered/${g.items.size}" else "–")
+        setTextViewText(R.id.status, if (!g.day.signed) (if (g.rest) "Rest day" else "Not signed") else if (g.open.isEmpty()) (if (g.day.closed) "Resolved" else "Nothing left") else "${Say.count(g.open.size)} left")
+        setContentDescription(android.R.id.background, if (g.day.signed) "$answered of ${g.items.size} answered today" else "Today is not signed")
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Today))
+    }
+
+    // ---- the year in weeks
+
+    private fun year(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_year).apply {
+        val week = g.today.get(WeekFields.ISO.weekOfWeekBasedYear())
+        card(g.look)
+        setTextViewText(R.id.title, "Day ${g.today.dayOfYear}")
+        setTextViewText(R.id.status, "week $week of ${g.today.range(WeekFields.ISO.weekOfWeekBasedYear()).maximum}")
+        setImageViewBitmap(R.id.picture, Pictures.weeks(g))
+        setContentDescription(android.R.id.background, "Day ${g.today.dayOfYear} of the year. ${g.ends.values.count { it == DayEnd.RESOLVED }} days are resolved.")
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Goals))
+    }
+
+    private fun add(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_add).apply {
+        card(g.look)
+        setContentDescription(android.R.id.background, context.getString(R.string.new_item))
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Add()))
+    }
+
+    private fun RemoteViews.card(look: Look) {
+        setInt(android.R.id.background, "setBackgroundResource", if (look.dark) R.drawable.widget_card_dark else R.drawable.widget_card_light)
+        setTextColor(R.id.title, (if (layoutId == R.layout.widget_add) look.ink2 else look.ink).toArgb())
+        if (layoutId != R.layout.widget_add) setTextColor(R.id.status, look.ink2.toArgb())
+    }
+
+    // ---- taps
+
+    private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+    private fun open(context: Context, route: Route): PendingIntent =
+        PendingIntent.getActivity(context, 0, AppDoors(context).to(route).setData(Uri.fromParts("resolve", "widget-$route", null)), FLAGS)
+
+    private fun answer(context: Context, what: String, id: Long): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, AnswerReceiver::class.java).setAction(what).setData(Uri.fromParts("resolve", "widget-$id", null)).putExtra("item", id), FLAGS,
+    )
+}
+
+/** Android asks for a drawing when a widget is placed, after a restart, and every half hour. */
+abstract class WidgetReceiver : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val result = goAsync()
+        (context.applicationContext as ResolveApp).scope.launch {
+            try {
+                Widgets.refresh(context)
+            } finally {
+                result.finish()
+            }
+        }
+    }
+}
+
+class NowReceiver : WidgetReceiver()
+class RingWidgetReceiver : WidgetReceiver()
+class YearReceiver : WidgetReceiver()
+class AddReceiver : WidgetReceiver()

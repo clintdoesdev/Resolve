@@ -15,15 +15,12 @@ import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.Target
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Before
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import com.novapixelstudios.resolve.planner.TargetState
+import com.novapixelstudios.resolve.planner.Way
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -38,6 +35,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** A clock that only moves when a test moves it. */
 class FakeNow(var time: LocalDateTime) : Now() {
@@ -265,5 +268,72 @@ class StoreTest {
         assertEquals(LocalTime.of(20, 30), again.now.hours.close)
         assertEquals(setOf(java.time.DayOfWeek.SUNDAY), again.now.hours.restDays)
         assertNotNull(again.flow.value)
+    }
+
+    private suspend fun planted(): Aim {
+        val id = store.plant(
+            Goal(title = "Half marathon", why = "For my health", year = 2027),
+            Target(goalId = 0, title = "36 runs", amount = 36.0, unit = "runs", quarter = Quarter(2027, 1), start = LocalDate.of(2027, 1, 4), end = LocalDate.of(2027, 3, 28)),
+            Step(title = "Run 5 km", minutes = 40, days = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY), from = LocalDate.of(2027, 1, 4)),
+        )
+        return store.aims().first().single { it.target.id == id }
+    }
+
+    @Test
+    fun `a goal, its number and its first step go in together or not at all`() = runBlocking {
+        val aim = planted()
+        assertEquals("Half marathon", aim.goal.title)
+        assertEquals("Run 5 km", aim.steps.single().title)
+
+        repeat(2) { store.save(Target(goalId = aim.goal.id, title = "Other", amount = 1.0, unit = "things", quarter = Quarter(2027, 1))) }
+        assertFailsWith<RuleBroken> { store.plant(Goal(title = "One too many", year = 2027), aim.target.copy(id = 0)) }
+        assertEquals(1, store.goals().first().size, "the goal did not stay behind without its target")
+    }
+
+    @Test
+    fun `picking a way out changes the plan`() = runBlocking {
+        val aim = planted()
+        store.addGain(aim.target.id, 10.0)
+        val ways = store.aims().first().single().pace(tuesday).ways()
+        store.take(aim.target.id, ways.filterIsInstance<Way.DoMore>().single())
+        assertEquals(4, store.steps().first().single().days.size)
+
+        store.take(aim.target.id, ways.filterIsInstance<Way.TakeLonger>().single())
+        val later = store.aims().first().single().target
+        assertTrue(later.end > LocalDate.of(2027, 3, 28))
+        assertEquals(36.0, later.amount)
+    }
+
+    @Test
+    fun `closing a quarter`() = runBlocking {
+        val aim = planted()
+        store.addGain(aim.target.id, 30.0)
+        now.time = LocalDate.of(2027, 3, 30).atTime(18, 0)
+        val next = store.rollOver(aim.target.id)
+        val all = store.aims().first()
+        val old = all.single { it.target.id == aim.target.id }
+        val new = all.single { it.target.id == next }
+        assertEquals(TargetState.ROLLED_OVER, old.target.state)
+        assertEquals(6.0, new.target.amount)
+        assertEquals("Six runs", new.target.title)
+        assertEquals(Quarter(2027, 2), new.target.quarter)
+        assertEquals("Run 5 km", new.steps.single().title, "the habit goes on")
+        assertEquals(30.0, old.done, "and the old quarter keeps its number")
+
+        store.close(next, TargetState.RELEASED)
+        assertTrue(store.steps().first().single().stopped)
+    }
+
+    @Test
+    fun `the last quarter rolls into a new year`() = runBlocking {
+        val aim = planted()
+        val q4 = store.plant(aim.goal, aim.target.copy(id = 0, quarter = Quarter(2027, 4), start = LocalDate.of(2027, 10, 1), end = LocalDate.of(2027, 12, 31)), stepsOf = aim.target.id)
+        assertEquals(q4, store.steps().first().single().targetId, "the steps count for the new quarter now")
+        now.time = LocalDate.of(2027, 12, 29).atTime(18, 0)
+        val next = store.rollOver(q4)
+        val new = store.aims().first().single { it.target.id == next }
+        assertEquals(2028, new.goal.year)
+        assertEquals("Half marathon", new.goal.title)
+        assertEquals(Quarter(2028, 1), new.target.quarter)
     }
 }

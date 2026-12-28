@@ -31,6 +31,10 @@ data class Settings(
     val welcomed: Boolean = false,
     /** The last week that was reviewed, by its Monday. */
     val reviewed: LocalDate? = null,
+    /** Pop-ups that were shown already, by name. */
+    val seen: Set<String> = emptySet(),
+    /** The user says that "auto start" is on. Android has no way to look it up. */
+    val autoStart: Boolean = false,
 )
 
 /**
@@ -71,6 +75,8 @@ class SettingsStore(context: Context) {
             lastBackup = prefs.getLong("lastBackup", 0),
             welcomed = prefs.getBoolean("welcomed", false),
             reviewed = prefs.getLong("reviewed", -1).takeIf { it >= 0 }?.let(::dateOf),
+            seen = prefs.getStringSet("seen", emptySet()).orEmpty().toSet(),
+            autoStart = prefs.getBoolean("autoStart", false),
         )
     }
 
@@ -91,6 +97,8 @@ class SettingsStore(context: Context) {
         putLong("lastBackup", s.lastBackup)
         putBoolean("welcomed", s.welcomed)
         putLong("reviewed", s.reviewed?.toEpochDay() ?: -1)
+        putStringSet("seen", s.seen)
+        putBoolean("autoStart", s.autoStart)
     }
 }
 

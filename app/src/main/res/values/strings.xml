@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">RESOLVE</string>
+    <string name="new_item">New item</string>
+    <string name="sign_the_day">Sign the day</string>
+    <string name="widget_now">On now</string>
+    <string name="widget_now_about">What is on now, with its timer. Start it or finish it from here.</string>
+    <string name="widget_ring">Today’s ring</string>
+    <string name="widget_ring_about">How much of today has an answer.</string>
+    <string name="widget_year">The year</string>
+    <string name="widget_year_about">Every week of the year, and how it went.</string>
+    <string name="widget_add">Quick add</string>
+    <string name="widget_add_about">Type or say what needs doing.</string>
+    <string name="what_needs_doing">What needs doing?</string>
+    <string name="sample_status">38:12</string>
+    <string name="sample_title">Edit video script</string>
+    <string name="sample_first">Focus</string>
+    <string name="sample_second">Done</string>
+    <string name="sample_ring" translatable="false">4/6</string>
+    <string name="sample_left">Two left</string>
+    <string name="sample_day">Day 40</string>
+    <string name="sample_week">week 6 of 52</string>
+</resources>

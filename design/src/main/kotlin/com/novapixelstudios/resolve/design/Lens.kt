@@ -77,7 +77,7 @@ class Lens {
     val visible: Boolean get() = this[Part.ALPHA] > .003f && r >= 1f
 
     fun redraw() { frame++ }
-    internal fun watch(): Int = frame
+    fun watch(): Int = frame
 
     /** The light as an even band just inside the rim, the way a timer needs it. */
     fun bandInside(width: Float = 1f) {

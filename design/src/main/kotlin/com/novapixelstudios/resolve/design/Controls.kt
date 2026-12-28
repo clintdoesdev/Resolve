@@ -141,7 +141,10 @@ fun Field(icon: ImageVector?, text: String, modifier: Modifier = Modifier, value
 data class Tab(val icon: ImageVector, val name: String)
 
 @Composable
-fun NavBar(tabs: List<Tab>, active: Int, addLabel: String, modifier: Modifier = Modifier, onTab: (Int) -> Unit, onAdd: () -> Unit) {
+fun NavBar(
+    tabs: List<Tab>, active: Int, addLabel: String, modifier: Modifier = Modifier, tabAt: @Composable (Int) -> Modifier = { Modifier }, addAt: Modifier = Modifier,
+    onTab: (Int) -> Unit, onAdd: () -> Unit,
+) {
     val look = LocalLook.current
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Row(
@@ -155,7 +158,7 @@ fun NavBar(tabs: List<Tab>, active: Int, addLabel: String, modifier: Modifier = 
                 val color by androidx.compose.animation.animateColorAsState(if (on) look.barOn else Color.Transparent, label = "tab")
                 val ink by androidx.compose.animation.animateColorAsState(if (on) look.onBarOn else look.barInk, label = "tab ink")
                 Row(
-                    Modifier.press(tab.name, Role.Tab, state = if (on) "Selected" else null) { onTab(i) }.height(54.dp).widthIn(min = 48.dp).clip(CircleShape).background(color).padding(horizontal = 13.dp),
+                    tabAt(i).press(tab.name, Role.Tab, state = if (on) "Selected" else null) { onTab(i) }.height(54.dp).widthIn(min = 48.dp).clip(CircleShape).background(color).padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(tab.icon, size = 21.dp, color = ink)
@@ -166,7 +169,7 @@ fun NavBar(tabs: List<Tab>, active: Int, addLabel: String, modifier: Modifier = 
             }
         }
         Box(
-            Modifier.press(addLabel, onClick = onAdd).size(66.dp)
+            addAt.press(addLabel, onClick = onAdd).size(66.dp)
                 .dropShadow(CircleShape, Shadow(30.dp, Color(0x61F2581A), offset = DpOffset(0.dp, 12.dp)))
                 .clip(CircleShape).background(EmberButtonBrush).border(1.dp, Color.White.copy(alpha = .18f), CircleShape),
             Alignment.Center,

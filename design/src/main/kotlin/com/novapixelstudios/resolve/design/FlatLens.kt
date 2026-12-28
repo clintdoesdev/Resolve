@@ -1,5 +1,15 @@
 package com.novapixelstudios.resolve.design
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -7,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.res.painterResource
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -51,7 +62,10 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean) {
     )
     val round = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
     clipPath(round) {
-        if (glow > .01f && lens[Part.ARC] > .001f) drawLight(lens, c + Offset(lens[Part.LIGHT_X] * px, lens[Part.LIGHT_Y] * px), px, a * glow.coerceAtMost(1f))
+        if (glow > .01f && lens[Part.ARC] > .001f) drawLight(
+            c + Offset(lens[Part.LIGHT_X] * px, lens[Part.LIGHT_Y] * px), lens[Part.LIGHT_RADIUS] * px, lens[Part.LIGHT_WIDTH] * px,
+            lens[Part.FROM], lens[Part.ARC], lens[Part.TAPER], lens.light.soft, lens.light.mid, lens.light.hot, a * glow.coerceAtMost(1f),
+        )
     }
     // rim and highlight, lit from the upper left
     val rim = Brush.linearGradient(
@@ -65,32 +79,51 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean) {
 }
 
 /** The light as three bands: a hot outer edge, a middle, and a soft inner edge. */
-private fun DrawScope.drawLight(lens: Lens, c: Offset, px: Float, alpha: Float) {
-    val radius = lens[Part.LIGHT_RADIUS] * px
-    val width = lens[Part.LIGHT_WIDTH] * px
-    val taper = lens[Part.TAPER]
-    val arc = lens[Part.ARC].coerceAtMost(1f)
+internal fun DrawScope.drawLight(
+    c: Offset, radius: Float, width: Float, from: Float, arcOf: Float, taper: Float, soft: FloatArray, mid: FloatArray, hot: FloatArray, alpha: Float,
+) {
+    val arc = arcOf.coerceIn(0f, 1f)
     val steps = max(24, (120 * arc).toInt())
 
     fun band(inner: Float, outer: Float): Path = Path().apply {
         fun point(i: Int, at: Float): Offset {
             val g = i / steps.toFloat()
-            val angle = lens[Part.FROM] + g * arc * 2 * PI.toFloat()
+            val angle = from + g * arc * 2 * PI.toFloat()
             val w = width * (1 - taper + taper * (.08f + .92f * sin(PI.toFloat() * g).coerceAtLeast(0f).pow(.85f)))
-            val at1 = radius + at * w
-            return Offset(c.x + cos(angle) * at1, c.y + sin(angle) * at1)
+            val out = radius + at * w
+            return Offset(c.x + cos(angle) * out, c.y + sin(angle) * out)
         }
         for (i in 0..steps) point(i, outer).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
         for (i in steps downTo 0) point(i, inner).let { lineTo(it.x, it.y) }
         close()
     }
-    val layers = 7
+    val layers = 9
     for (i in 0 until layers) {
         // Many thin steps from the soft inside to the hot edge look like one blurred light.
         val t = i / (layers - 1f)
-        val color = if (t < .55f) mix(lens.light.soft, lens.light.mid, t / .55f) else mix(lens.light.mid, lens.light.hot, (t - .55f) / .45f)
-        drawPath(band(-2.4f + 2.35f * t, .85f), color.copy(alpha = (alpha * (.10f + .90f * t * t)).coerceIn(0f, 1f)))
+        val color = if (t < .55f) mix(soft, mid, t / .55f) else mix(mid, hot, (t - .55f) / .45f)
+        drawPath(band(-2.4f + 2.35f * t, .85f), color.copy(alpha = (alpha * (.08f + .92f * t * t)).coerceIn(0f, 1f)))
     }
 }
+
+private val Pearl = floatArrayOf(1f, 1f, 1f)
+private val PearlEdge = floatArrayOf(1f, 1f, .86f)
+
+/** The glass on the ember card, with [part] of its ring lit. */
+@Composable
+fun GlassOnEmber(part: Float, modifier: Modifier = Modifier) {
+    val lit by animateFloatAsState(part.coerceIn(0f, 1f), tween(900), label = "glass on ember")
+    Box(modifier) {
+        Image(painterResource(R.drawable.glass_on_ember), null, Modifier.fillMaxSize())
+        Spacer(Modifier.fillMaxSize().drawBehind {
+            val r = size.minDimension / 2 * (84f / 98f)
+            if (lit > .003f) drawLight(center, r * .835f, r * .078f, Lens.TOP, lit, 0f, Pearl, Pearl, PearlEdge, 1f)
+        })
+    }
+}
+
+/** The mark: a ring of light in glass. */
+@Composable
+fun Mark(modifier: Modifier = Modifier) = Image(painterResource(R.drawable.mark), null, modifier)
 
 private fun mix(a: FloatArray, b: FloatArray, t: Float) = Color(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)

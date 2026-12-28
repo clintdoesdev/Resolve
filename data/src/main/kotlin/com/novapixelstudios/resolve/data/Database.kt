@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.Flow
 /** How far a target has come. */
 data class Sum(val targetId: Long, val total: Double)
 
+/** The day an item was moved to. */
+data class Copy(val fromId: Long, val day: Long)
+
 @Dao
 internal interface Tables {
     // goals
@@ -63,6 +66,7 @@ internal interface Tables {
     @Query("SELECT * FROM item WHERE day = :day ORDER BY start IS NULL, start, id") fun items(day: Long): Flow<List<ItemRow>>
     @Query("SELECT * FROM item WHERE day = :day ORDER BY start IS NULL, start, id") suspend fun itemsOn(day: Long): List<ItemRow>
     @Query("SELECT * FROM item WHERE day BETWEEN :from AND :to ORDER BY day, start IS NULL, start, id") fun itemsBetween(from: Long, to: Long): Flow<List<ItemRow>>
+    @Query("SELECT o.id AS fromId, c.day AS day FROM item o JOIN item c ON c.id = o.movedTo WHERE o.day BETWEEN :from AND :to") fun copies(from: Long, to: Long): Flow<List<Copy>>
     @Query("SELECT * FROM item WHERE state = 'RUNNING' ORDER BY startedAt DESC") suspend fun running(): List<ItemRow>
     @Query("SELECT * FROM item WHERE state = 'RUNNING' ORDER BY pausedAt IS NOT NULL, startedAt DESC LIMIT 1") fun watchRunning(): Flow<ItemRow?>
     @Query("SELECT * FROM item WHERE state IN ('OPEN', 'RUNNING') AND day < :before ORDER BY day, start IS NULL, start, id") fun leftOpen(before: Long): Flow<List<ItemRow>>

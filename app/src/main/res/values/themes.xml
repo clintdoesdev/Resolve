@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Everything on a page is drawn by Compose. This only covers the moment before that. -->
+    <style name="Theme.Resolve" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- The start screen: the ring of the logo. Dark is the default, and the app switches it when the theme changes. -->
+    <style name="Theme.Resolve.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.Resolve</item>
+    </style>
+    <style name="Theme.Resolve.Start.Light">
+        <item name="windowSplashScreenBackground">@color/light</item>
+    </style>
+    <style name="Theme.Resolve.Start.Auto">
+        <item name="windowSplashScreenBackground">@color/either</item>
+    </style>
+</resources>

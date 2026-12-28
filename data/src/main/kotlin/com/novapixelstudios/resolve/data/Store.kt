@@ -10,7 +10,9 @@ import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Pace
 import com.novapixelstudios.resolve.planner.Plan
 import com.novapixelstudios.resolve.planner.Proof
+import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Reason
+import com.novapixelstudios.resolve.planner.Replan
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.RuleBroken
 import com.novapixelstudios.resolve.planner.Rules
@@ -21,11 +23,12 @@ import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
+import com.novapixelstudios.resolve.planner.Way
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 /** A target with everything a screen needs to talk about it. */
 data class Aim(val goal: Goal, val target: Target, val done: Double, val steps: List<Step>) {
@@ -53,6 +56,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     fun items(date: LocalDate): Flow<List<Item>> = t.items(date.toEpochDay()).map { rows -> rows.map { it.model() } }
     fun items(from: LocalDate, to: LocalDate): Flow<List<Item>> = t.itemsBetween(from.toEpochDay(), to.toEpochDay()).map { rows -> rows.map { it.model() } }
     fun item(id: Long): Flow<Item?> = t.watch(id).map { it?.model() }
+    /** Where the moved items of a day went. */
+    fun movedTo(date: LocalDate): Flow<Map<Long, LocalDate>> =
+        t.copies(date.toEpochDay(), date.toEpochDay()).map { rows -> rows.associate { it.fromId to dateOf(it.day) } }
     fun someday(): Flow<List<Item>> = items(SOMEDAY).map { list -> list.filter { !it.state.answered } }
 
     /** Open items from days that are over. They still need an answer. */
@@ -242,17 +248,70 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
 
     // ---- goals
 
-    suspend fun save(goal: Goal): Long = write {
+    suspend fun save(goal: Goal): Long = write { put(goal) }
+    suspend fun save(target: Target): Long = write { put(target) }
+
+    private suspend fun put(goal: Goal): Long {
         if (goal.id == 0L && t.allGoals().count { it.year == goal.year && it.state == GoalState.ACTIVE.name } >= Rules.YEAR_GOALS) {
             throw RuleBroken("Five goals a year is the limit. Let one go first")
         }
-        t.put(goal.row()).takeIf { it > 0 } ?: goal.id
+        return t.put(goal.row()).takeIf { it > 0 } ?: goal.id
     }
 
-    suspend fun save(target: Target): Long = write {
+    private suspend fun put(target: Target): Long {
         val busy = t.allTargets().count { it.id != target.id && it.state == TargetState.ACTIVE.name && it.year == target.quarter.year && it.quarter == target.quarter.number }
         if (target.id == 0L && busy >= Rules.ACTIVE_TARGETS) throw RuleBroken("Three targets a quarter is the limit")
-        t.put(target.row()).takeIf { it > 0 } ?: target.id
+        return t.put(target.row()).takeIf { it > 0 } ?: target.id
+    }
+
+    /**
+     * Puts a goal, its number for a quarter and its first step in the plan, all or nothing. With [stepsOf], the steps of an
+     * earlier quarter go on and count for this one. Returns the new target.
+     */
+    suspend fun plant(goal: Goal, target: Target, step: Step? = null, stepsOf: Long? = null): Long = write {
+        val goalId = put(goal)
+        val id = put(target.copy(goalId = goalId))
+        step?.let { t.put(it.copy(targetId = id).row()) }
+        stepsOf?.let { hand(it, id) }
+        id
+    }
+
+    /** The steps of one target go on under another one. */
+    private suspend fun hand(from: Long, to: Long) =
+        t.allSteps().filter { it.targetId == from && !it.model().finished }.forEach { t.put(it.copy(targetId = to, stopped = false)) }
+
+    /** Follows one of the three ways out: the target and its steps change together. */
+    suspend fun take(targetId: Long, way: Way) = write {
+        val target = t.target(targetId)?.model() ?: throw RuleBroken("This target is gone")
+        val gains = t.allGains().filter { it.targetId == targetId }
+        val times = gains.filter { it.itemId != null }
+        val plan = Replan.apply(
+            way, target, t.allSteps().map { it.model() }.filter { it.targetId == targetId }, gains.sumOf { it.amount }, now.today(),
+            perTime = if (times.isEmpty()) null else times.sumOf { it.amount } / times.size, rest = settings.now.hours.restDays,
+        )
+        t.put(plan.target.row())
+        plan.steps.forEach { t.put(it.row()) }
+    }
+
+    /** Closes a target at the end of its quarter. A habit goes on after it landed. What is released stops. */
+    suspend fun close(targetId: Long, state: TargetState) = write {
+        val row = t.target(targetId) ?: return@write
+        t.put(row.copy(state = state.name))
+        if (state == TargetState.RELEASED) t.allSteps().filter { it.targetId == targetId }.forEach { t.put(it.copy(stopped = true)) }
+    }
+
+    /** What is left goes into the next quarter, with the same steps. Returns the new target. */
+    suspend fun rollOver(targetId: Long): Long = write {
+        val old = t.target(targetId)?.model() ?: throw RuleBroken("This target is gone")
+        val left = (old.amount - t.allGains().filter { it.targetId == targetId }.sumOf { it.amount }).coerceAtLeast(1.0)
+        t.put(old.copy(state = TargetState.ROLLED_OVER).row())
+        val next = maxOf(old.quarter.next, Quarter.of(now.today()))
+        val goal = t.goal(old.goalId)!!.model()
+        // A new year gets its own goal, so the old year keeps its record.
+        val goalId = if (goal.year == next.year) goal.id else put(goal.copy(id = 0, year = next.year))
+        val id = put(Target(goalId = goalId, title = Say.amount(left, old.unit), amount = left, unit = old.unit, quarter = next, start = maxOf(next.start, now.today())))
+        hand(targetId, id)
+        id
     }
 
     suspend fun save(step: Step): Long = write { t.put(step.row()).takeIf { it > 0 } ?: step.id }
