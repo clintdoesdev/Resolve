@@ -48,7 +48,6 @@ import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Small
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
@@ -56,11 +55,11 @@ import com.novapixelstudios.resolve.design.surface
 import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Stage
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.time.LocalDate
 
 private class About(val icon: ImageVector, val name: String, val good: String, val bad: String)
 
@@ -100,7 +99,6 @@ fun AlarmCheckPage(first: Boolean) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> round++; if (!ok) context.openFirst(health.pages(Switch.NOTIFICATIONS)) }
 
     fun fix(switch: Switch) {
-        shell.sound.play(Sound.TAP)
         when {
             switch == Switch.VOLUME -> { health.raiseVolume(); round++ }
             switch == Switch.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -109,11 +107,10 @@ fun AlarmCheckPage(first: Boolean) {
     }
 
     fun leave() {
-        shell.sound.play(Sound.TAP)
         if (first) { shell.nav.start(Route.Today); shell.guide.tour() } else shell.nav.back()
     }
     Page(gap = 18.dp, foot = if (!first) null else ({ Pill(if (bad == 0) "Go to my day" else "Later", Modifier.fillMaxWidth(), onClick = ::leave) })) {
-        BackBar("Alarm check", onBack = ::leave) { if (!first) RoundButton(Icons.Checks, "Alarm log", iconSize = 20.dp) { shell.sound.play(Sound.TAP); shell.nav.go(Route.AlarmLog) } }
+        BackBar("Alarm check", onBack = ::leave) { if (!first) RoundButton(Icons.Checks, "Alarm log", iconSize = 20.dp) { shell.nav.go(Route.AlarmLog) } }
         when (bad) {
             0 -> Headline("Every setting", "lets alarms through")
             1 -> Headline("One setting can", "silence your alarms")
@@ -123,7 +120,7 @@ fun AlarmCheckPage(first: Boolean) {
             checks.forEach { check ->
                 CheckRow(check, onFix = { fix(check.switch) }, extra = if (check.switch == Switch.AUTO_START && !check.ok && opened) ({
                     Small("Find RESOLVE in the list and switch it on. Android can’t tell the app if you did, so say it here.", size = 15)
-                    SoftPill("It is on", Modifier.fillMaxWidth(), Icons.Check) { shell.graph.settings.update { it.copy(autoStart = true) }; shell.sound.play(Sound.DONE) }
+                    SoftPill("It is on", Modifier.fillMaxWidth(), Icons.Check) { shell.graph.settings.update { it.copy(autoStart = true) }; shell.tick() }
                 }) else null)
             }
         }
@@ -163,7 +160,7 @@ private fun TryIt(shell: Shell) {
                 size = 15,
             )
         }
-        Pill("Ring a test", Modifier.fillMaxWidth(), height = 54.dp, enabled = left == 0) { shell.sound.play(Sound.TAP); shell.graph.alarms.test(TEST); left = TEST.toInt() }
+        Pill("Ring a test", Modifier.fillMaxWidth(), height = 54.dp, enabled = left == 0) { shell.graph.alarms.test(TEST); left = TEST.toInt() }
     }
 }
 
@@ -196,7 +193,6 @@ fun AlarmLogPage() {
     Page(gap = 18.dp) {
         BackBar("Alarm log") {
             if (list.isNotEmpty()) RoundButton(Icons.Share, "Share the log", iconSize = 20.dp) {
-                shell.sound.play(Sound.TAP)
                 shell.act { withContext(Dispatchers.IO) { shareLog(context, shell, list) } }
             }
         }
@@ -214,8 +210,8 @@ fun AlarmLogPage() {
                     size = 15,
                 )
             }
-            if (night.isEmpty()) Pill("Start the test", Modifier.fillMaxWidth(), height = 54.dp) { shell.act { shell.graph.alarms.testNight(); round++; shell.sound.play(Sound.SETTLE); shell.say("The test runs until you wake up") } }
-            else SoftPill("Stop the test", Modifier.fillMaxWidth(), height = 54.dp) { shell.act { shell.graph.alarms.cancelNight(); round++; shell.sound.tick() } }
+            if (night.isEmpty()) Pill("Start the test", Modifier.fillMaxWidth(), height = 54.dp) { shell.act { shell.graph.alarms.testNight(); round++; shell.tick(); shell.say("The test runs until you wake up") } }
+            else SoftPill("Stop the test", Modifier.fillMaxWidth(), height = 54.dp) { shell.act { shell.graph.alarms.cancelNight(); round++; shell.tick() } }
         }
         list.groupBy { now.localAt(it.due).toLocalDate() }.forEach { (date, rows) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,9 +223,9 @@ fun AlarmLogPage() {
                             Column(Modifier.weight(1f)) {
                                 val stage = Stage.entries.firstOrNull { it.name == row.stage }?.let(AlarmSay::stage) ?: row.stage
                                 Txt(if (row.itemId == null) stage else row.title, Type.title, lines = 1)
-                                Small(listOfNotNull(if (row.itemId == null) null else stage, row.answer?.let { a -> "$a at ${Say.time(now.localAt(row.answeredAt!!).toLocalTime())}" }).joinToString(". ").ifEmpty { if (row.loud) "Rang" else "Silent" }, figures = true, lines = 2)
+                                Small(listOfNotNull(if (row.itemId == null) null else stage, row.answer?.let { a -> "$a at ${Say.time(now.localAt(row.answeredAt!!).toLocalTime())}" }).joinToString(". ").ifEmpty { if (row.loud) "Rang" else "Silent" }, lines = 2)
                             }
-                            Small(late(row), color = if (row.rang - row.due > 60_000) look.emberInk else look.ink2, figures = true)
+                            Small(late(row), color = if (row.rang - row.due > 60_000) look.emberInk else look.ink2)
                         }
                     }
                 }

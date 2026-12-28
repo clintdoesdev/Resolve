@@ -5,9 +5,9 @@ import android.util.AtomicFile
 import com.novapixelstudios.resolve.planner.Hours
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Plan
+import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.File
 
 /** An answer that was given before the first unlock, when the database was still closed. */
 @Serializable

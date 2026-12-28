@@ -34,7 +34,6 @@ import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Section
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.TabTitle
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
@@ -74,7 +73,7 @@ fun CalendarPage() {
 
     Page(tabs = true, gap = 14.dp) {
         TabTitle("Calendar") {
-            if (chosen != today) RoundButton(Icons.Sun, "Back to today") { shell.sound.tick(); chosen = today; month = YearMonth.from(today) }
+            if (chosen != today) RoundButton(Icons.Sun, "Back to today") { shell.tick(); chosen = today; month = YearMonth.from(today) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,8 +81,8 @@ fun CalendarPage() {
                 Txt("${month.year}", Type.body, color = look.ink2)
             }
             Row {
-                RoundButton(Icons.ChevronLeft, "Month before", color = Color.Transparent, shade = false) { shell.sound.tick(); month = month.minusMonths(1) }
-                RoundButton(Icons.ChevronRight, "Next month", color = Color.Transparent, shade = false) { shell.sound.tick(); month = month.plusMonths(1) }
+                RoundButton(Icons.ChevronLeft, "Month before", color = Color.Transparent, shade = false) { shell.tick(); month = month.minusMonths(1) }
+                RoundButton(Icons.ChevronRight, "Next month", color = Color.Transparent, shade = false) { shell.tick(); month = month.plusMonths(1) }
             }
         }
         Column {
@@ -104,7 +103,7 @@ fun CalendarPage() {
                             Show.REST -> rest
                         }
                         DayCell(day, mark.end, day == chosen, day < today, !fits, itemsOf[day].orEmpty().isNotEmpty() || (day > today && !rest && steps.any { it.runsOn(day) }), Modifier.weight(1f)) {
-                            shell.sound.tick()
+                            shell.tick()
                             chosen = day
                         }
                     }
@@ -112,7 +111,7 @@ fun CalendarPage() {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            Show.entries.forEach { s -> Chip(s.text, s == show) { shell.sound.tick(); show = s } }
+            Show.entries.forEach { s -> Chip(s.text, s == show) { shell.tick(); show = s } }
         }
         val rest = settings.hours.restsOn(chosen, dayOf[chosen])
         val there = itemsOf[chosen].orEmpty()
@@ -131,7 +130,6 @@ fun CalendarPage() {
             (there.map { it as Any } + drafted).forEach { thing ->
                 when (thing) {
                     is Item -> Event(thing.title, shell.aimOf(thing)?.goal?.title ?: if (thing.must) "Must" else null, thing.start?.let(Say::time), Say.minutes(thing.minutes), barOf(thing)) {
-                        shell.sound.play(Sound.TAP)
                         when {
                             thing.state == State.DONE -> shell.nav.go(Route.ProofOf(thing.id))
                             thing.state.answered -> shell.say(if (thing.state == State.MOVED) "It was moved" else "It was dropped")
@@ -140,15 +138,14 @@ fun CalendarPage() {
                         }
                     }
                     is com.novapixelstudios.resolve.planner.Step -> Event(thing.title, shell.aimOf(thing.id)?.goal?.title ?: "Repeats", thing.start?.let(Say::time), Say.minutes(thing.minutes), look.track) {
-                        shell.sound.play(Sound.TAP)
                         shell.nav.go(Route.StepForm(thing.targetId, thing.id))
                     }
                 }
             }
             if (chosen >= today) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                com.novapixelstudios.resolve.design.SoftPill("Add", Modifier.weight(1f), Icons.Plus) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Add(day = chosen.route)) }
+                com.novapixelstudios.resolve.design.SoftPill("Add", Modifier.weight(1f), Icons.Plus) { shell.nav.go(Route.Add(day = chosen.route)) }
                 if (chosen > today && chosen.dayOfWeek !in settings.hours.restDays) com.novapixelstudios.resolve.design.SoftPill(if (rest) "Not a rest day" else "Rest day", Modifier.weight(1f), Icons.Leaf) {
-                    shell.sound.tick()
+                    shell.tick()
                     shell.act { shell.store.setRest(chosen, !rest); shell.say(if (rest) "${Say.weekday(chosen)} is a normal day again" else "${Say.weekday(chosen)} is for rest. It never counts against you") }
                 }
             }
@@ -203,7 +200,7 @@ private fun Event(title: String, sub: String?, time: String?, length: String, ba
         }
         Column(horizontalAlignment = Alignment.End) {
             Txt(time ?: "–", type(17, 530, 1.25f, figures = true), color = if (time == null) look.ink2 else look.ink)
-            Small(length, figures = true)
+            Small(length)
         }
     }
 }

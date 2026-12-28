@@ -37,7 +37,6 @@ import com.novapixelstudios.resolve.design.Look
 import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.TabTitle
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
@@ -69,7 +68,7 @@ fun GoalsPage() {
     val over = shell.aims.filter { it.target.state != TargetState.ACTIVE && it.goal.year == today.year }
 
     Page(tabs = true, gap = 16.dp) {
-        TabTitle("${today.year}") { RoundButton(Icons.Plus, "Add a goal", iconSize = 22.dp) { shell.sound.play(Sound.TAP); shell.nav.go(Route.GoalForm()) } }
+        TabTitle("${today.year}") { RoundButton(Icons.Plus, "Add a goal", iconSize = 22.dp) { shell.nav.go(Route.GoalForm()) } }
         Box(Modifier.align(Alignment.CenterHorizontally).size(300.dp), Alignment.Center) {
             YearDial(today, ends, look, Modifier.fillMaxSize())
             Column(Modifier.clearAndSetSemantics { contentDescription = "Day ${today.dayOfYear} of ${today.lengthOfYear()}" }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -78,7 +77,7 @@ fun GoalsPage() {
             }
         }
         if (quarter.closingOn(today) && now.isNotEmpty() || now.any { it.target.end < today }) Row(
-            Modifier.press { shell.sound.play(Sound.TAP); shell.nav.go(Route.Week) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
+            Modifier.press { shell.nav.go(Route.Week) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) { Txt("Close ${quarter.name}", Type.title, color = look.emberInk); Small("Every target gets an answer, the way every day does", color = look.emberInk) }
@@ -87,12 +86,12 @@ fun GoalsPage() {
         if (now.isEmpty() && later.isEmpty()) {
             Headline("No goals yet.", "What is this year for?", size = 28)
             Small("Give one goal a number for this quarter and a step to repeat. The step then shows up in your days by itself.", size = 16)
-            Pill("Set your first goal", Modifier.fillMaxWidth(), Icons.Plus) { shell.sound.play(Sound.TAP); shell.nav.go(Route.GoalForm()) }
+            Pill("Set your first goal", Modifier.fillMaxWidth(), Icons.Plus) { shell.nav.go(Route.GoalForm()) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { now.forEach { AimRow(it, today) { shell.sound.play(Sound.TAP); shell.nav.go(Route.GoalPage(it.target.id)) } } }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { now.forEach { AimRow(it, today) { shell.nav.go(Route.GoalPage(it.target.id)) } } }
         for ((name, list) in listOf("Later" to later, "Closed" to over)) if (list.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             com.novapixelstudios.resolve.design.Section(name, Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
-            list.forEach { AimRow(it, today) { shell.sound.play(Sound.TAP); shell.nav.go(Route.GoalPage(it.target.id)) } }
+            list.forEach { AimRow(it, today) { shell.nav.go(Route.GoalPage(it.target.id)) } }
         }
     }
 }
@@ -176,7 +175,7 @@ fun AimRow(aim: Aim, today: LocalDate, onClick: () -> Unit) {
         }
         Bar((aim.done / aim.target.amount).toFloat(), color, mark = if (closed || today < aim.target.start || pace.state == PaceState.LANDED) null else (pace.expected / aim.target.amount).toFloat())
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Small("${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}", figures = true, lines = 1)
+            Small("${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}", lines = 1)
             Small(if (aim.target.end > aim.target.quarter.end) "by ${Say.shortDate(aim.target.end)}" else aim.target.quarter.name)
         }
     }

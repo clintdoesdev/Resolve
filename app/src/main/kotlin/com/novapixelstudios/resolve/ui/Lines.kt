@@ -44,8 +44,15 @@ fun greeting(now: LocalDateTime): String = when (now.hour) {
     else -> "Good evening"
 }
 
-/** Minutes left on a running item, counted up so that it never says 0 while there is time. */
-fun minutesLeft(item: Item, ms: Long): Int = ((item.leftMs(ms) + 59_999) / 60_000).toInt()
+/** Whole minutes left on a running item, the way the clock shows them. It never says 0 while there is time. */
+fun minutesLeft(item: Item, ms: Long): Int = item.leftMs(ms).let { if (it <= 0) 0 else (it / 60_000).toInt().coerceAtLeast(1) }
+
+/** "yesterday", "Wednesday", or "13 Jan" for what is longer ago. */
+fun ago(date: LocalDate, today: LocalDate): String = when (today.toEpochDay() - date.toEpochDay()) {
+    1L -> "yesterday"
+    in 2..6 -> Say.weekday(date)
+    else -> Say.shortDate(date)
+}
 
 /** The next open thing after [now], or the first one that is late. */
 fun nextUp(items: List<Item>, now: LocalTime): Item? {

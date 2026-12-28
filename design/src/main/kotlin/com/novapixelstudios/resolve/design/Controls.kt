@@ -1,6 +1,7 @@
 package com.novapixelstudios.resolve.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -43,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,25 +61,27 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 /** A slider with whole steps. [say] turns a value into words for a screen reader. */
 @Composable
@@ -130,7 +134,7 @@ fun Field(icon: ImageVector?, text: String, modifier: Modifier = Modifier, value
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, size = 20.dp, color = look.ink2)
-        Txt(text, type(17, 530, 1.25f, -.005f, figures = true), Modifier.weight(1f), lines = 1)
+        Txt(text, type(17, 530, 1.25f, -.005f), Modifier.weight(1f), lines = 2)
         if (value != null) Small(value, size = 16, lines = 1, modifier = Modifier.widthIn(max = 170.dp))
         if (arrow) Icon(Icons.ChevronRight, size = 18.dp, color = look.ink3)
     }
@@ -140,40 +144,49 @@ fun Field(icon: ImageVector?, text: String, modifier: Modifier = Modifier, value
 
 data class Tab(val icon: ImageVector, val name: String)
 
+/**
+ * The four tabs and the add button. Everything has to fit on a phone of 360 dp, so on a narrow one the parts move closer,
+ * and the words stop growing before they push a tab out.
+ */
 @Composable
 fun NavBar(
     tabs: List<Tab>, active: Int, addLabel: String, modifier: Modifier = Modifier, tabAt: @Composable (Int) -> Modifier = { Modifier }, addAt: Modifier = Modifier,
     onTab: (Int) -> Unit, onAdd: () -> Unit,
-) {
+) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val look = LocalLook.current
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).height(66.dp)
-                .dropShadow(CircleShape, Shadow(if (look.dark) 44.dp else 40.dp, if (look.dark) Color(0x73000000) else Color(0x333C1E32), offset = DpOffset(0.dp, 18.dp)))
-                .clip(CircleShape).background(look.bar).border(1.dp, look.barEdge, CircleShape).padding(horizontal = 6.dp),
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
-        ) {
-            tabs.forEachIndexed { i, tab ->
-                val on = i == active
-                val color by androidx.compose.animation.animateColorAsState(if (on) look.barOn else Color.Transparent, label = "tab")
-                val ink by androidx.compose.animation.animateColorAsState(if (on) look.onBarOn else look.barInk, label = "tab ink")
-                Row(
-                    tabAt(i).press(tab.name, Role.Tab, state = if (on) "Selected" else null) { onTab(i) }.height(54.dp).widthIn(min = 48.dp).clip(CircleShape).background(color).padding(horizontal = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(tab.icon, size = 21.dp, color = ink)
-                    AnimatedVisibility(on, enter = expandHorizontally(tween(380)) + fadeIn(tween(380)), exit = shrinkHorizontally(tween(300)) + fadeOut(tween(150))) {
-                        Txt(tab.name, type(15, 530, 1.2f), Modifier.padding(start = 8.dp), color = ink, lines = 1)
+    val narrow = maxWidth < 385.dp
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 12.dp else 16.dp), Arrangement.spacedBy(if (narrow) 8.dp else 10.dp), Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).height(66.dp)
+                    .dropShadow(CircleShape, Shadow(if (look.dark) 44.dp else 40.dp, if (look.dark) Color(0x73000000) else Color(0x333C1E32), offset = DpOffset(0.dp, 18.dp)))
+                    .clip(CircleShape).background(look.bar).border(1.dp, look.barEdge, CircleShape).padding(horizontal = 6.dp),
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { i, tab ->
+                    val on = i == active
+                    val color by animateColorAsState(if (on) look.barOn else Color.Transparent, label = "tab")
+                    val ink by animateColorAsState(if (on) look.onBarOn else look.barInk, label = "tab ink")
+                    Row(
+                        tabAt(i).press(tab.name, Role.Tab, state = if (on) "Selected" else null) { onTab(i) }.height(54.dp).widthIn(min = if (narrow) 43.dp else 48.dp).clip(CircleShape).background(color)
+                            .padding(horizontal = if (narrow) 11.dp else 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(tab.icon, size = 21.dp, color = ink)
+                        AnimatedVisibility(on, enter = expandHorizontally(tween(380)) + fadeIn(tween(380)), exit = shrinkHorizontally(tween(300)) + fadeOut(tween(150))) {
+                            Txt(tab.name, type(15, 530, 1.2f), Modifier.padding(start = if (narrow) 7.dp else 8.dp), color = ink, lines = 1)
+                        }
                     }
                 }
             }
+            Box(
+                addAt.press(addLabel, onClick = onAdd).size(if (narrow) 62.dp else 66.dp)
+                    .dropShadow(CircleShape, Shadow(30.dp, Color(0x61F2581A), offset = DpOffset(0.dp, 12.dp)))
+                    .clip(CircleShape).background(EmberButtonBrush).border(1.dp, Color.White.copy(alpha = .18f), CircleShape),
+                Alignment.Center,
+            ) { Icon(Icons.Plus, size = 26.dp, color = Color.White) }
         }
-        Box(
-            addAt.press(addLabel, onClick = onAdd).size(66.dp)
-                .dropShadow(CircleShape, Shadow(30.dp, Color(0x61F2581A), offset = DpOffset(0.dp, 12.dp)))
-                .clip(CircleShape).background(EmberButtonBrush).border(1.dp, Color.White.copy(alpha = .18f), CircleShape),
-            Alignment.Center,
-        ) { Icon(Icons.Plus, size = 26.dp, color = Color.White) }
     }
 }
 

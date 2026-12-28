@@ -23,7 +23,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,11 +78,11 @@ fun FocusPage(id: Long) {
         }
     }
     FocusBody(
-        item = it, line = it?.let(shell::goalLine), sound = shell.settings.sound,
-        onBack = { shell.sound.play(Sound.TAP); shell.nav.back() },
-        onSound = { shell.graph.settings.update { s -> s.copy(sound = !s.sound) }; shell.sound.tick() },
-        onPause = { shell.sound.tick(); shell.act { if (it?.paused == true) shell.store.start(id) else shell.store.pause(id) } },
-        onMore = { shell.sound.tick(); shell.act { shell.store.extend(id) } },
+        item = it, line = it?.let(shell::goalLine),
+        onBack = { shell.nav.back() },
+        onMove = { shell.nav.go(Route.Answer(item = id)) },
+        onPause = { shell.tick(); shell.act { if (it?.paused == true) shell.store.start(id) else shell.store.pause(id) } },
+        onMore = { shell.tick(); shell.act { shell.store.extend(id) } },
         onDone = { it?.let(shell::finishFocus) },
     )
     FirstTime("focus", Guide.Timing, ready = it?.state == State.RUNNING)
@@ -92,7 +91,7 @@ fun FocusPage(id: Long) {
 internal fun part(item: Item, ms: Long): Float = if (item.plannedMs <= 0) 0f else (item.leftMs(ms).toFloat() / item.plannedMs).coerceIn(0f, 1f)
 
 @Composable
-fun FocusBody(item: Item?, line: String?, sound: Boolean, onBack: (() -> Unit)?, onSound: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onDone: () -> Unit) {
+fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onDone: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -105,7 +104,7 @@ fun FocusBody(item: Item?, line: String?, sound: Boolean, onBack: (() -> Unit)?,
             item.title, Modifier.widthIn(max = 560.dp).padding(horizontal = 20.dp, vertical = 14.dp),
             sub = if (start != null && item.state == State.RUNNING) spanOf(item, LocalClock.current) else null,
             start = { if (onBack != null) RoundButton(Icons.ChevronDown, "Back to today", iconSize = 22.dp, onClick = onBack) },
-            end = { RoundButton(if (sound) Icons.SoundOn else Icons.SoundOff, "Touch sounds", iconSize = 20.dp, onClick = onSound) },
+            end = { RoundButton(Icons.ArrowRight, "Move or drop", iconSize = 21.dp, onClick = onMove) },
         )
         Column(
             Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp + bottomInset()),
@@ -177,7 +176,7 @@ fun Shell.finishFocus(item: Item) {
     later {
         try {
             glass.finish()
-            sound.play(if (item.must) Sound.DONE_MUST else Sound.DONE)
+            sound.play(Sound.DONE)
             store.done(item.id)
             delay(1500)
             if (item.must || (stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE) nav.swap(Route.ProofOf(item.id)) else {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -79,6 +82,13 @@ fun Txt(
     text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalLook.current.ink,
     align: TextAlign = TextAlign.Unspecified, lines: Int = Int.MAX_VALUE,
 ) = BasicText(text, modifier, style.copy(color = color, textAlign = align), maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** One line that gets a little smaller before it is cut, for words inside something that can not grow. */
+@Composable
+fun Fit(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalLook.current.ink) = BasicText(
+    text, modifier, style.copy(color = color, textAlign = TextAlign.Center), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = .5.sp),
+)
 
 @Composable
 fun Txt(text: AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalLook.current.ink, align: TextAlign = TextAlign.Unspecified) =
@@ -156,7 +166,7 @@ fun Pill(
     color: Color = LocalLook.current.solid, ink: Color = LocalLook.current.onSolid, style: TextStyle = Type.button, onClick: () -> Unit,
 ) = Row(
     modifier.press(enabled = enabled, onClick = onClick).heightIn(min = height).clip(CircleShape)
-        .background(if (enabled) color else color.copy(alpha = color.alpha * .38f)).padding(horizontal = 20.dp),
+        .background(if (enabled) color else color.copy(alpha = color.alpha * .38f).compositeOver(LocalLook.current.bg)).padding(horizontal = 20.dp),
     Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     if (icon != null) Icon(icon, size = 20.dp, color = ink)
@@ -241,7 +251,7 @@ fun ItemRow(
         if (time != null) Txt(time, Type.figure, Modifier.widthIn(min = 46.dp), look.ink2, lines = 1)
         Column(Modifier.weight(1f)) {
             Txt(title, Type.title, color = if (quiet) look.ink2 else look.ink, lines = 2)
-            if (sub.isNotEmpty()) Small(sub, figures = true, lines = 2)
+            if (sub.isNotEmpty()) Small(sub, lines = 2)
         }
         end()
     }
@@ -330,7 +340,7 @@ fun TopBar(title: String = "", modifier: Modifier = Modifier, sub: String? = nul
     Box(Modifier.widthIn(min = 48.dp)) { start() }
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         if (title.isNotEmpty()) Txt(title, Type.title, Modifier.semantics { heading() }, align = TextAlign.Center, lines = 1)
-        if (sub != null) Small(sub, figures = true)
+        if (sub != null) Small(sub)
     }
     Box(Modifier.widthIn(min = 48.dp), Alignment.CenterEnd) { end() }
 }

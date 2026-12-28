@@ -29,7 +29,6 @@ import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Sheet
 import com.novapixelstudios.resolve.design.Small
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.TimeWheels
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
@@ -52,10 +51,10 @@ fun TimeSheet(title: String, time: LocalTime?, onClose: () -> Unit, onNone: (() 
     Sheet(onClose, title) {
         TimeWheels(t.hour, t.minute, Modifier.padding(vertical = 6.dp)) { h, m ->
             val next = LocalTime.of(h, m)
-            if (next != t) { t = next; shell.sound.tick(.6f) }
+            if (next != t) { t = next; shell.tick() }
         }
-        Pill("Use ${Say.time(t)}", Modifier.fillMaxWidth()) { shell.sound.play(Sound.TAP); onPick(t) }
-        if (onNone != null) SoftPill("No set time", Modifier.fillMaxWidth()) { shell.sound.play(Sound.TAP); onNone() }
+        Pill("Use ${Say.time(t)}", Modifier.fillMaxWidth()) { onPick(t) }
+        if (onNone != null) SoftPill("No set time", Modifier.fillMaxWidth()) { onNone() }
     }
 }
 
@@ -94,8 +93,8 @@ fun MonthPicker(chosen: LocalDate?, from: LocalDate, modifier: Modifier = Modifi
 @Composable
 fun DateSheet(title: String, chosen: LocalDate?, from: LocalDate, onClose: () -> Unit, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) = Sheet(onClose, title) {
     val shell = LocalShell.current
-    MonthPicker(chosen, from) { shell.sound.tick(); onPick(it) }
-    if (onNone != null) SoftPill("No date yet", Modifier.fillMaxWidth()) { shell.sound.tick(); onNone() }
+    MonthPicker(chosen, from) { shell.tick(); onPick(it) }
+    if (onNone != null) SoftPill("No date yet", Modifier.fillMaxWidth()) { shell.tick(); onNone() }
 }
 
 /** What can be done with an open item. */
@@ -112,16 +111,16 @@ fun ItemSheet(item: Item, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 Pill(if (item.state == State.RUNNING) "Go on" else "Start", Modifier.weight(1f), Icons.Play) {
                     onClose()
-                    shell.sound.play(Sound.START)
+                    shell.tick()
                     shell.act { if (item.state != State.RUNNING || item.paused) shell.store.start(item.id); shell.nav.go(Route.Focus(item.id)) }
                 }
                 Pill("Done", Modifier.weight(1f), Icons.Check, color = LocalLook.current.card2, ink = LocalLook.current.ink) { onClose(); shell.finish(item) }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            SoftPill("Change", Modifier.weight(1f), Icons.Pencil) { onClose(); shell.sound.play(Sound.TAP); shell.nav.go(Route.Add(item = item.id)) }
-            if (signed) SoftPill("Move or drop", Modifier.weight(1f), Icons.ArrowRight) { onClose(); shell.sound.play(Sound.TAP); shell.nav.go(Route.Answer(item = item.id)) }
-            else SoftPill("Remove", Modifier.weight(1f), Icons.Trash) { onClose(); shell.act { shell.store.remove(item.id); shell.sound.play(Sound.DROPPED); shell.say("${item.title} is off the list") } }
+            SoftPill("Change", Modifier.weight(1f), Icons.Pencil) { onClose(); shell.nav.go(Route.Add(item = item.id)) }
+            if (signed) SoftPill("Move or drop", Modifier.weight(1f), Icons.ArrowRight) { onClose(); shell.nav.go(Route.Answer(item = item.id)) }
+            else SoftPill("Remove", Modifier.weight(1f), Icons.Trash) { onClose(); shell.act { shell.store.remove(item.id); shell.tick(); shell.say("${item.title} is off the list") } }
         }
     }
 }

@@ -13,28 +13,24 @@ import android.os.VibratorManager
  * get the plain pulses: on, off, on, in milliseconds.
  */
 enum class Feeling(internal val pulses: LongArray, internal vararg val parts: Pair<Int, Float>) {
-    TICK(longArrayOf(0, 5), TICK_ to .5f),
-    TOUCH(longArrayOf(0, 7), LOW_ to .5f),
+    /** A choice, or one step of a slider. The only one that comes often, so it is hardly there. */
+    TICK(longArrayOf(0, 5), TICK_ to .4f),
+    /** The moment the glass comes free, and when it is let go. */
+    PASS(longArrayOf(0, 10), TICK_ to .8f),
+    LET_GO(longArrayOf(0, 14), CLICK_ to .7f),
+    DONE(longArrayOf(0, 12, 40, 18), CLICK_ to .7f, RISE_ to .5f),
+    SIGN(longArrayOf(0, 10, 40, 24), CLICK_ to .6f, THUD_ to .8f),
+    LAND(longArrayOf(0, 20, 50, 60), THUD_ to .9f, CLICK_ to .5f),
+    // the alerts
     NUDGE(longArrayOf(0, 12), LOW_ to .8f),
-    /** The moment the glass comes free. */
-    PASS(longArrayOf(0, 10), TICK_ to .9f),
-    LET_GO(longArrayOf(0, 14), CLICK_ to .8f),
-    START(longArrayOf(0, 8, 40, 8, 40, 18), TICK_ to .5f, TICK_ to .7f, CLICK_ to 1f),
-    TIME_UP(longArrayOf(0, 40, 80, 40), CLICK_ to 1f, TICK_ to .7f, LOW_ to .7f),
-    DONE(longArrayOf(0, 12, 40, 18), CLICK_ to .8f, RISE_ to .6f),
-    DONE_MUST(longArrayOf(0, 14, 50, 30), RISE_ to .8f, THUD_ to .9f),
-    SIGN(longArrayOf(0, 10, 40, 24), CLICK_ to .7f, THUD_ to 1f),
-    MOVED(longArrayOf(0, 8, 60, 8), TICK_ to .7f, LOW_ to .7f),
-    DROPPED(longArrayOf(0, 16), FALL_ to .7f),
-    LAND(longArrayOf(0, 20, 50, 60), THUD_ to 1f, CLICK_ to .6f),
     CALL(longArrayOf(0, 40, 50, 40, 200, 60), TICK_ to .8f, TICK_ to 1f, CLICK_ to 1f),
     CALL_AGAIN(longArrayOf(0, 60, 60, 60, 60, 120, 200, 60, 60, 120), CLICK_ to .8f, CLICK_ to 1f, CLICK_ to 1f, CLICK_ to 1f),
+    TIME_UP(longArrayOf(0, 40, 80, 40), CLICK_ to 1f, TICK_ to .7f, LOW_ to .7f),
 }
 
 private const val CLICK_ = 1
 private const val THUD_ = 2
 private const val RISE_ = 4
-private const val FALL_ = 6
 private const val TICK_ = 7
 private const val LOW_ = 8
 

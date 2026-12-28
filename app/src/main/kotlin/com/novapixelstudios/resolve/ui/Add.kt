@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.design.Card
 import com.novapixelstudios.resolve.design.Chip
 import com.novapixelstudios.resolve.design.Field
+import com.novapixelstudios.resolve.design.Fit
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.Label
 import com.novapixelstudios.resolve.design.LocalLook
@@ -44,7 +45,6 @@ import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Sheet
 import com.novapixelstudios.resolve.design.SlideBar
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.SoftPill
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
@@ -59,10 +59,10 @@ import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.TargetState
 import com.novapixelstudios.resolve.planner.Typed
-import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
 
 /** Turns one typed line into an item. Words light up as the app reads them, and every field can still be set by hand. */
 @Composable
@@ -113,19 +113,19 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         when {
             before != null -> {
                 shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId))
-                shell.sound.tick()
+                shell.tick()
                 shell.say("Changed")
             }
             repeats.isNotEmpty() -> {
                 shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, level = level, from = if (date < today) today else date))
-                shell.sound.play(Sound.SETTLE)
+                shell.tick()
                 shell.say("Repeats ${daysSaid(repeats)}")
             }
             else -> {
                 val open = shell.store.day(date).first().signed
                 val item = Item(day = date, title = title, start = time, minutes = minutes, level = level, stepId = stepId, must = level == Level.RELENTLESS && open && time != null)
                 shell.store.add(item)
-                shell.sound.play(Sound.SETTLE)
+                shell.tick()
                 shell.say(if (date == SOMEDAY) "Kept for later" else "Added to ${Say.near(date, today)}${time?.let { ", ${Say.time(it)}" } ?: ""}")
             }
         }
@@ -145,7 +145,6 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
     }) {
         BackBar(if (id == null) "New item" else "Change item", close = true) {
             if (id == null) RoundButton(Icons.Mic, "Speak it", iconSize = 20.dp) {
-                shell.sound.play(Sound.TAP)
                 try {
                     listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, "Call landlord tomorrow 10am"))
                 } catch (_: ActivityNotFoundException) {
@@ -162,41 +161,40 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         }
         if (repeats.isEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Field(Icons.Calendar, if (date == SOMEDAY) "No date" else if (date == today) "Today" else Say.shortDay(date) + " " + Say.shortDate(date).substringAfter(' '), Modifier.weight(1.15f), label = "Day") {
-                shell.sound.play(Sound.TAP)
                 if (signed) shell.say("The day is signed. Use Move or drop to change its day") else sheet = "date"
             }
-            Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.weight(1f), label = "Start time") { shell.sound.play(Sound.TAP); sheet = "time" }
-        } else Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.fillMaxWidth(), label = "Start time") { shell.sound.play(Sound.TAP); sheet = "time" }
+            Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.weight(1f), label = "Start time") { sheet = "time" }
+        } else Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.fillMaxWidth(), label = "Start time") { sheet = "time" }
         if (passed) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Small("${Say.time(time)} has passed today.", Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
-            Chip("Use tomorrow", false) { shell.sound.tick(); handDate = today.plusDays(1) }
+            Chip("Use tomorrow", false) { shell.tick(); handDate = today.plusDays(1) }
         }
         Column {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Label("How long")
-                Txt(Say.minutes(minutes), type(17, 530, figures = true), Modifier.padding(end = 4.dp))
+                Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
             }
             SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes) { handMinutes = it; shell.haptics.play(com.novapixelstudios.resolve.design.Feeling.TICK) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")
-            Levels(level) { handLevel = it; shell.sound.play(when (it) { Level.QUIET -> Sound.HEADS_UP; Level.FIRM -> Sound.CALL; Level.RELENTLESS -> Sound.CALL_AGAIN }) }
+            Levels(level) { handLevel = it; shell.tick() }
             if (level == Level.RELENTLESS) Small("It rings until you act on the days you make it a must.", Modifier.padding(horizontal = 4.dp))
         }
         if (id == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Repeat")
-            WeekDays(repeats) { d -> shell.sound.tick(); every = if (d in repeats) repeats - d else repeats + d }
+            WeekDays(repeats) { d -> shell.tick(); every = if (d in repeats) repeats - d else repeats + d }
         }
         val aims = shell.aims.filter { it.target.state == TargetState.ACTIVE && it.steps.any { s -> !s.stopped && !s.finished } }
-        if (aims.isNotEmpty() && repeats.isEmpty()) Field(Icons.Target, "Goal", Modifier.fillMaxWidth(), value = aim?.goal?.title ?: "None", arrow = true) { shell.sound.play(Sound.TAP); sheet = "goal" }
+        if (aims.isNotEmpty() && repeats.isEmpty()) Field(Icons.Target, "Goal", Modifier.fillMaxWidth(), value = aim?.goal?.title ?: "None", arrow = true) { sheet = "goal" }
         if (sheet == "goal") Sheet({ sheet = null }, "Which goal does it move?") {
             aims.forEach { a ->
                 Small(a.goal.title, Modifier.padding(start = 4.dp, top = 4.dp))
                 a.steps.filter { !it.stopped && !it.finished }.forEach { s ->
-                    Field(null, s.title, Modifier.fillMaxWidth(), value = if (s.id == stepId) "Chosen" else null) { shell.sound.tick(); stepId = s.id; sheet = null; if (text.isBlank()) text = s.title }
+                    Field(null, s.title, Modifier.fillMaxWidth(), value = if (s.id == stepId) "Chosen" else null) { shell.tick(); stepId = s.id; sheet = null; if (text.isBlank()) text = s.title }
                 }
             }
-            SoftPill("No goal", Modifier.fillMaxWidth()) { shell.sound.tick(); stepId = null; sheet = null }
+            SoftPill("No goal", Modifier.fillMaxWidth()) { shell.tick(); stepId = null; sheet = null }
         }
     }
     when (sheet) {
@@ -226,8 +224,8 @@ fun Levels(level: Level, onPick: (Level) -> Unit) {
                     .border(1.5.dp, if (on) ink else look.line, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
                 Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
             ) {
-                Txt(name, type(16, 560), color = if (on) ink else look.ink, lines = 1)
-                Txt(says, type(13), color = if (on) ink else look.ink2, lines = 1)
+                Fit(name, type(16, 560), Modifier.padding(horizontal = 6.dp), if (on) ink else look.ink)
+                Fit(says, type(13), Modifier.padding(horizontal = 6.dp), if (on) ink else look.ink2)
             }
         }
     }

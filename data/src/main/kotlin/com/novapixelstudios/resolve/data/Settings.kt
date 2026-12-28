@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.novapixelstudios.resolve.planner.Hours
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
-import java.time.LocalDate
 
 enum class Theme { DARK, LIGHT, AUTO }
 
@@ -16,6 +16,7 @@ data class Settings(
     /** Minutes a normal day has room for. */
     val freeMinutes: Int = 360,
     val theme: Theme = Theme.DARK,
+    /** Sounds for done, signed and resolved. Alerts always sound, and nothing else ever does. */
     val sound: Boolean = true,
     val vibrate: Boolean = true,
     val name: String = "",

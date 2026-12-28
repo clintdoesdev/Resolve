@@ -21,7 +21,6 @@ import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.SlideBar
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.Rules
@@ -46,7 +45,7 @@ fun RoughPage() {
             shell.act {
                 if (go > 0) {
                     shell.store.shrink(today, keep, to)
-                    shell.sound.play(Sound.MOVED)
+                    shell.tick()
                     shell.say("Today is smaller now")
                 }
                 shell.nav.start(Route.Today)
@@ -57,10 +56,10 @@ fun RoughPage() {
         Headline(if (keep == total) "Keep all ${Say.count(total).lowercase()}." else "Keep ${Say.count(keep).lowercase()}.", if (go == 0) "Nothing moves." else "Move ${Say.count(go).lowercase()}.")
         if (total > 1) Card(padding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 14.dp), gap = 10.dp) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Txt(Say.minutes(order.take(keep).sumOf { it.minutes }), type(20, 560, figures = true))
-                Small("was ${Say.minutes(order.sumOf { it.minutes })}", figures = true)
+                Txt(Say.minutes(order.take(keep).sumOf { it.minutes }), type(20, 560))
+                Small("was ${Say.minutes(order.sumOf { it.minutes })}")
             }
-            SlideBar(keep, 1..total step 1, "How many stay today", color = look.ember, knob = 32.dp, say = { "$it of $total stay" }) { keep = it; shell.sound.tick(.7f) }
+            SlideBar(keep, 1..total step 1, "How many stay today", color = look.ember, knob = 32.dp, say = { "$it of $total stay" }) { keep = it; shell.tick() }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             order.forEachIndexed { i, item ->

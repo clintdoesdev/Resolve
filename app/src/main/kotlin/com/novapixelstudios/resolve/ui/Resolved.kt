@@ -2,7 +2,6 @@ package com.novapixelstudios.resolve.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,9 +32,9 @@ import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /** The ring closes, and lands with the chord. */
 @Composable
@@ -68,7 +67,6 @@ fun ResolvedPage(date: LocalDate) {
             Small(said(items), come(1).padding(top = 12.dp, bottom = 34.dp), size = 18, align = TextAlign.Center)
             val next = date.plusDays(1)
             Pill("See ${Say.weekday(next)}", come(2).fillMaxWidth()) {
-                shell.sound.play(Sound.TAP)
                 shell.calendarDay = next
                 shell.nav.start(Route.Calendar)
             }

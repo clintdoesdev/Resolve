@@ -35,7 +35,6 @@ import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Sheet
 import com.novapixelstudios.resolve.design.SlideBar
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
@@ -61,17 +60,16 @@ fun PickPage(date: LocalDate) {
 
     Page(gap = 16.dp, foot = {
         Pill("Use this day", Modifier.fillMaxWidth(), enabled = draft.picked.isNotEmpty()) {
-            shell.sound.play(Sound.TAP)
             if (shell.nav.stack.any { it is Route.Sign }) shell.nav.back() else shell.nav.swap(Route.Sign(date.route))
         }
     }) {
-        BackBar("Pick the day") { RoundButton(Icons.Plus, "Add something") { shell.sound.play(Sound.TAP); shell.nav.go(Route.Add(day = date.route)) } }
+        BackBar("Pick the day") { RoundButton(Icons.Plus, "Add something") { shell.nav.go(Route.Add(day = date.route)) } }
         if (!draft.ready) return@Page
         Headline(
             if (draft.picked.isEmpty()) "Nothing yet," else "${Say.things(draft.picked.size)},",
             if (over) "${Say.minutes(draft.over)} too much" else "${Say.minutes(draft.minutes)} of ${Say.minutes(draft.free)}",
         )
-        Column(Modifier.press("${Say.minutes(draft.free)} free. Change it") { shell.sound.play(Sound.TAP); hours = true }, Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.press("${Say.minutes(draft.free)} free. Change it") { hours = true }, Arrangement.spacedBy(8.dp)) {
             Bar(draft.minutes.toFloat() / draft.free.coerceAtLeast(1), if (over) look.ember else look.lime, height = 10.dp)
             Small("Change how much time today has")
         }
@@ -84,12 +82,12 @@ fun PickPage(date: LocalDate) {
                 lines.forEachIndexed { i, line ->
                     PickRow(shell, line, first = i == 0 && lines === (goals.ifEmpty { rest }), onPick = {
                         draft.toggle(line)
-                        if (draft.over > 0 && line.picked) shell.sound.play(Sound.MOVED) else shell.sound.tick()
+                        if (draft.over > 0 && line.picked) shell.tick() else shell.tick()
                     }) {
                         when (draft.toggleMust(line)) {
-                            DraftModel.Missing.PLACE -> { shell.sound.tick(); shell.say("Three musts is the limit. Take one off first") }
-                            DraftModel.Missing.TIME -> { shell.sound.play(Sound.TAP); timeFor = line }
-                            null -> shell.sound.tick()
+                            DraftModel.Missing.PLACE -> { shell.tick(); shell.say("Three musts is the limit. Take one off first") }
+                            DraftModel.Missing.TIME -> { timeFor = line }
+                            null -> shell.tick()
                         }
                     }
                 }
@@ -108,7 +106,7 @@ private fun PickRow(shell: Shell, line: DraftLine, first: Boolean, onPick: () ->
     val item = line.item
     val sub = listOfNotNull(
         shell.aimOf(item)?.goal?.title,
-        item.start?.let { "at ${Say.time(it)}" },
+        item.start?.let(Say::time),
         when {
             line.why == Why.NO_DATE -> "No date"
             line.why == Why.BEHIND -> "Behind plan"
@@ -127,7 +125,7 @@ private fun PickRow(shell: Shell, line: DraftLine, first: Boolean, onPick: () ->
         ) { if (line.picked) Icon(Icons.Check, size = 16.dp, color = look.onSolid) }
         Column(Modifier.weight(1f)) {
             Txt(item.title, Type.title, color = if (line.picked) look.ink else look.ink2, lines = 2)
-            Small(if (sub.isEmpty()) Say.minutes(item.minutes) else "$sub, ${Say.minutes(item.minutes)}", figures = true, lines = 2)
+            Small(if (sub.isEmpty()) Say.minutes(item.minutes) else "$sub, ${Say.minutes(item.minutes).replace(' ', '\u00A0')}", lines = 2)
         }
         val on = item.must
         Box(
@@ -146,7 +144,7 @@ private fun PickRow(shell: Shell, line: DraftLine, first: Boolean, onPick: () ->
 fun FreeSheet(minutes: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
     var m by remember { mutableStateOf(minutes) }
     Sheet(onClose, "How much time is free?") {
-        Txt(Say.minutes(m), type(46, 300, 1.05f, -.035f, figures = true))
+        Txt(Say.minutes(m), type(46, 300, 1.05f, -.035f))
         SlideBar(m, 60..840 step 15, "Free time", say = Say::minutes) { m = it }
         Small("Leave out sleep, meals, travel and fixed work. Six hours is a full day for most people.")
         Pill("Use ${Say.minutes(m)}", Modifier.fillMaxWidth().padding(top = 4.dp)) { onPick(m) }

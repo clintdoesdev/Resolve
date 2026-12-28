@@ -42,7 +42,6 @@ import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.Section
 import com.novapixelstudios.resolve.design.Small
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
@@ -87,7 +86,7 @@ fun ReviewPage(id: Long) {
             ) {
                 shell.act {
                     shell.store.take(id, w)
-                    shell.sound.play(Sound.SETTLE)
+                    shell.tick()
                     shell.nav.back()
                     shell.say(
                         when (w) {
@@ -120,7 +119,7 @@ fun ReviewPage(id: Long) {
                     is Way.TakeLonger -> "Take longer" to "${Say.perWeek(w.perWeek)}, all ${Say.number(pace.amount)} by ${Say.date(w.by)}"
                     is Way.AimLower -> "Aim lower" to "${Say.perWeek(w.perWeek)}, ${Say.number(w.amount)} by ${Say.date(w.by)}"
                 }
-                Option(name, says.replaceFirstChar { it.uppercase() }, i == pick) { shell.sound.tick(); pick = i }
+                Option(name, says.replaceFirstChar { it.uppercase() }, i == pick) { shell.tick(); pick = i }
             }
         } else {
             Small(
@@ -148,7 +147,7 @@ private fun Option(title: String, sub: String, on: Boolean, onClick: () -> Unit)
         Modifier.press(role = Role.RadioButton, state = if (on) "Chosen" else null, onClick = onClick).fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Txt(title, Type.title); Small(sub, figures = true) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Txt(title, Type.title); Small(sub) }
         Box(Modifier.size(26.dp).border(width.dp, if (on) look.ember else look.ink3, CircleShape))
     }
 }

@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.channels.Channel
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -13,6 +12,7 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.channels.Channel
 
 internal fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 internal fun clamp(x: Float, a: Float = 0f, b: Float = 1f) = x.coerceIn(a, b)
@@ -299,7 +299,7 @@ class LensDriver(private val calm: Boolean = false) {
     }
 
     /** Lies on a word so it can be read through the glass. */
-    fun read(y: Float, r: Float = min(width * .41f, 168f)) {
+    fun read(y: Float, r: Float = min(width * .47f, 196f)) {
         clear()
         feel(95f, 15f)
         go(width / 2, y, r)
@@ -400,6 +400,7 @@ class LensDriver(private val calm: Boolean = false) {
     fun letGo() {
         held = false
         beat = false
+        pulled = 1f
         wake()
     }
 

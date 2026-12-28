@@ -49,7 +49,6 @@ import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Small
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
@@ -61,10 +60,10 @@ import com.novapixelstudios.resolve.planner.PaceState
 import com.novapixelstudios.resolve.planner.Proof
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Say
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.ceil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Records what shows a must was done: a number, how it felt, a note or a photo, and what it moved. */
 @Composable
@@ -95,26 +94,30 @@ fun ProofPage(id: Long) {
     var finished by remember(id) { mutableStateOf(false) }
     val times = it.startedAt?.let { from -> "${Say.time(shell.graph.now.localAt(from).toLocalTime())} to ${Say.time(shell.graph.now.localAt(it.answeredAt ?: from).toLocalTime())}" }
 
-    fun leave() = shell.act {
-        shell.nav.start(Route.Today)
-        shell.resolvedIfOver(it.day)
+    // Closing the day goes on with the next card. From anywhere else it is back to today.
+    fun leave() {
+        if (shell.nav.stack.any { page -> page is Route.Answer }) return shell.nav.back()
+        shell.act {
+            shell.nav.start(Route.Today)
+            shell.resolvedIfOver(it.day)
+        }
     }
     Page(gap = 18.dp, foot = {
         Pill("Keep it", Modifier.fillMaxWidth()) {
             shell.act {
                 shell.store.keep(Proof(id, number.takeUnless { n -> n.isNaN() }, unit, note?.trim()?.takeIf { n -> n.isNotEmpty() }, photo, feel))
                 if (finished) shell.store.finish(step!!.id)
-                shell.sound.tick()
+                shell.tick()
                 leave()
             }
         }
     }) {
         BackBar(times ?: Say.near(it.day, shell.today).replaceFirstChar { c -> c.uppercase() }, onBack = { leave() })
         Headline("${it.title},", "done")
-        if (asksNumber) NumberCard(number, unit, it, onChange = { n -> number = n; shell.sound.tick(.7f) })
+        if (asksNumber) NumberCard(number, unit, it, onChange = { n -> number = n; shell.tick() })
         else if (it.tookMinutes != null) Card(radius = 32.dp, padding = PaddingValues(20.dp)) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                Txt(Say.minutes(it.tookMinutes!!), type(46, 300, 1.05f, -.04f, figures = true))
+                Txt(Say.minutes(it.tookMinutes!!), type(46, 300, 1.05f, -.04f))
                 Small("planned ${Say.minutes(it.minutes)}", size = 15)
             }
         }
@@ -125,7 +128,7 @@ fun ProofPage(id: Long) {
                     val (wash, ink) = when (f) { Feel.EASY -> look.limeWash to look.limeInk; Feel.RIGHT -> look.violetWash to look.violetInk; Feel.HARD -> look.emberWash to look.emberInk }
                     val on = feel == f
                     Box(
-                        Modifier.weight(1f).press(role = Role.RadioButton, state = if (on) "Chosen" else null) { feel = if (on) null else f; shell.sound.tick() }
+                        Modifier.weight(1f).press(role = Role.RadioButton, state = if (on) "Chosen" else null) { feel = if (on) null else f; shell.tick() }
                             .heightIn(min = 52.dp).clip(CircleShape).background(wash).then(if (on) Modifier.border(1.75.dp, ink, CircleShape) else Modifier), Alignment.Center,
                     ) { Txt(text, type(16, 550), color = ink) }
                 }
@@ -134,11 +137,11 @@ fun ProofPage(id: Long) {
         if (note != null) NoteField(note!!, "What happened?") { n -> note = n }
         photo?.let { name -> Photo(context.filesDir, name) }
         if (note == null || photo == null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            if (note == null) SoftPill("Add a note", Modifier.weight(1f), Icons.Pencil) { shell.sound.play(Sound.TAP); note = "" }
-            if (photo == null) SoftPill("Add a photo", Modifier.weight(1f), Icons.Camera) { shell.sound.play(Sound.TAP); choose.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            if (note == null) SoftPill("Add a note", Modifier.weight(1f), Icons.Pencil) { note = "" }
+            if (photo == null) SoftPill("Add a photo", Modifier.weight(1f), Icons.Camera) { choose.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
         if (finishes) Row(
-            Modifier.press(role = Role.Checkbox, state = if (finished) "Yes" else "No") { finished = !finished; shell.sound.tick() }.fillMaxWidth().heightIn(min = 60.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            Modifier.press(role = Role.Checkbox, state = if (finished) "Yes" else "No") { finished = !finished; shell.tick() }.fillMaxWidth().heightIn(min = 60.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) { Txt("Is “${step.title}” finished?", Type.title); Small("It then counts for ${aim?.target?.title ?: "your goal"}") }
             com.novapixelstudios.resolve.design.Switch(finished)
@@ -180,7 +183,7 @@ private fun Moved(aim: Aim, shell: Shell) {
         Card(padding = PaddingValues(18.dp), gap = 14.dp) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Txt(aim.goal.title, Type.title, Modifier.weight(1f), lines = 1)
-                Small("${Say.number(aim.done)} of ${Say.number(total)} ${aim.target.unit}", size = 15, figures = true)
+                Small("${Say.number(aim.done)} of ${Say.number(total)} ${aim.target.unit}", size = 15)
             }
             if (total <= 60 && total % 1.0 == 0.0) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (total > 40) 2.dp else 3.dp)) {
                 val done = aim.done.toInt()
@@ -190,7 +193,7 @@ private fun Moved(aim: Aim, shell: Shell) {
                 when {
                     pace.state == PaceState.LANDED -> "The target is reached."
                     pace.weeksLeft <= 0 -> "The quarter is over."
-                    pace.needed >= 1 -> "${Say.perWeek(ceil(pace.needed - 1e-9)).replaceFirstChar { it.uppercase() }} from here keeps the date."
+                    pace.needed >= 1 -> "${Say.count(ceil(pace.needed - 1e-9).toInt())} a week from here keeps the date."
                     else -> "${Say.perWeek(pace.needed).replaceFirstChar { it.uppercase() }} keeps the date."
                 },
             )

@@ -14,9 +14,9 @@ import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Problem
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Why
-import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.combine
 
 /** One thing that could be on the day, with what the user decided about it. */
 @Stable

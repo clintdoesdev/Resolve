@@ -2,7 +2,6 @@ package com.novapixelstudios.resolve.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.data.Store
@@ -60,14 +58,15 @@ import com.novapixelstudios.resolve.guide.FirstTime
 import com.novapixelstudios.resolve.guide.Guide
 import com.novapixelstudios.resolve.guide.spot
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Reason
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.route
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import java.time.LocalDate
 
 enum class Pick { DONE, MOVE, DROP }
 
@@ -90,7 +89,7 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
     if (item == null) return
 
     val shrink = Rules.mustShrink(item)
-    var pick by remember(item.id) { mutableStateOf(if (shrink) null else Pick.MOVE) }
+    var pick by remember(item.id) { mutableStateOf<Pick?>(null) }
     val next = remember(item.id) { nextDays(maxOf(today, item.day), shell) }
     var to by remember(item.id) { mutableStateOf(next.first()) }
     var why by remember(item.id) { mutableStateOf<Reason?>(null) }
@@ -98,43 +97,49 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
     var calendar by remember { mutableStateOf(false) }
     val far = to !in next
 
-    fun answer() {
-        val p = pick ?: return
+    fun answer(p: Pick) {
+        if (busy) return
         busy = true
         shell.act {
-            when (p) {
-                Pick.DONE -> { shell.store.done(item.id); shell.sound.play(if (item.must) Sound.DONE_MUST else Sound.DONE) }
-                Pick.MOVE -> { shell.store.move(item.id, to, why ?: Reason.OUT_OF_TIME, if (shrink) minutes else null); shell.sound.play(Sound.MOVED) }
-                Pick.DROP -> { shell.store.drop(item.id, why ?: Reason.NOT_NEEDED); shell.sound.play(Sound.DROPPED) }
-            }
-            if (id != null) {
-                shell.nav.start(Route.Today)
-                if (p == Pick.DONE && item.must) shell.nav.go(Route.ProofOf(item.id)) else {
-                    shell.say(if (p == Pick.MOVE) "Moved to ${Say.near(to, today)}" else if (p == Pick.DROP) "Dropped" else "Done", "Undo") { shell.undo(item) }
-                    shell.resolvedIfOver(item.day)
+            try {
+                when (p) {
+                    Pick.DONE -> { shell.store.done(item.id); shell.sound.play(Sound.DONE) }
+                    Pick.MOVE -> { shell.store.move(item.id, to, why ?: Reason.OUT_OF_TIME, if (shrink) minutes else null); shell.tick() }
+                    Pick.DROP -> { shell.store.drop(item.id, why ?: Reason.NOT_NEEDED); shell.tick() }
                 }
-            } else if (open.size == 1) {
-                delay(420)
-                shell.afterAnswers(item.day)
+                val proof = p == Pick.DONE && (item.must || (shell.stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE)
+                shell.say("${item.title}: " + when (p) { Pick.DONE -> "done"; Pick.MOVE -> "moved to ${Say.near(to, today)}"; Pick.DROP -> "dropped" }, "Undo") { shell.undo(item) }
+                when {
+                    id != null -> {
+                        shell.nav.start(Route.Today)
+                        if (proof) shell.nav.go(Route.ProofOf(item.id)) else shell.resolvedIfOver(item.day)
+                    }
+                    proof -> shell.nav.go(Route.ProofOf(item.id))
+                    open.size == 1 -> {
+                        delay(420)
+                        shell.afterAnswers(item.day)
+                    }
+                }
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 
-    Page(gap = 16.dp, foot = {
-        Pill(
-            when (pick) {
-                Pick.DONE -> "Mark it done"
-                Pick.MOVE -> if (shrink) "Shrink to ${Say.minutes(minutes)} and move" else "Move to ${Say.near(to, today)}"
-                Pick.DROP -> "Drop it"
-                null -> "Choose an answer"
-            },
-            Modifier.fillMaxWidth(), enabled = pick != null, onClick = ::answer,
-        )
+    Page(gap = 16.dp, foot = pick?.let { p ->
+        {
+            Pill(
+                when (p) {
+                    Pick.DROP -> "Drop it"
+                    else -> if (shrink) "Shrink to ${Say.minutes(minutes)} and move" else "Move to ${Say.near(to, today)}"
+                },
+                Modifier.fillMaxWidth(),
+            ) { answer(p) }
+        }
     }) {
-        BackBar(if (id == null) Say.time(shell.settings.hours.close).takeIf { item.day == today } ?: Say.weekday(item.day) else item.start?.let(Say::time) ?: "", onBack = { shell.nav.back() })
+        BackBar(if (id == null) Say.time(shell.settings.hours.close).takeIf { item.day == today } ?: Say.longDate(item.day) else item.start?.let(Say::time) ?: "", onBack = { shell.nav.back() })
         if (id != null) Headline(if (shrink) "Moved three times." else "What happens", if (shrink) "Shrink it or drop it?" else "with this one?")
-        else Headline("${Say.count(open.size)} left", if (item.day == today) "to answer" else "from ${Say.weekday(item.day)}")
+        else Headline("${Say.count(open.size)} left", if (item.day == today) "to answer" else "from ${ago(item.day, today)}")
 
         Box(Modifier.padding(top = if (open.size > 1) 10.dp else 0.dp)) {
             if (open.size > 1) Box(Modifier.offset(y = (-10).dp).padding(horizontal = 24.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(18.dp)).background(look.card2.copy(alpha = look.card2.alpha * .7f)))
@@ -143,27 +148,27 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
             }, contentKey = { it.id }, label = "card") { one -> ItemCard(shell, one) }
         }
         Row(Modifier.spot("answers").fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Big(Icons.Check, "Done", look.limeWash, look.limeInk, pick, Pick.DONE) { shell.sound.tick(); pick = it }
-            Big(if (shrink) Icons.Sliders else Icons.ArrowRight, if (shrink) "Shrink" else "Move", look.violetWash, look.violetInk, pick, Pick.MOVE) { shell.sound.tick(); pick = it }
-            Big(Icons.Close, "Drop", look.card2, look.ink, pick, Pick.DROP) { shell.sound.tick(); pick = it }
+            Big(Icons.Check, "Done", look.limeWash, look.limeInk, pick, Pick.DONE) { answer(it) }
+            Big(if (shrink) Icons.Sliders else Icons.ArrowRight, if (shrink) "Shrink" else "Move", look.violetWash, look.violetInk, pick, Pick.MOVE) { shell.tick(); pick = it }
+            Big(Icons.Close, "Drop", look.card2, look.ink, pick, Pick.DROP) { shell.tick(); pick = it }
         }
-        AnimatedVisibility(pick == Pick.MOVE || pick == Pick.DROP, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(pick != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (pick == Pick.MOVE) {
                     if (shrink) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Label("Make it smaller"); Small("${Say.minutes(minutes)}, was ${Say.minutes(item.minutes)}", figures = true, size = 15) }
-                        SlideBar(minutes, 5..(item.minutes - 5).coerceAtLeast(10) step 5, "New length", say = Say::minutes) { minutes = it; shell.sound.tick(.6f) }
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Label("Make it smaller"); Small("${Say.minutes(minutes)}, was ${Say.minutes(item.minutes)}", size = 15) }
+                        SlideBar(minutes, 5..(item.minutes - 5).coerceAtLeast(10) step 5, "New length", say = Say::minutes) { minutes = it; shell.tick() }
                     }
                     Label("Move it to")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        next.forEach { day -> Chip(Say.shortDay(day), day == to) { shell.sound.tick(); to = day } }
-                        Chip(if (far) Say.shortDate(to) else "Pick a day", far) { shell.sound.play(Sound.TAP); calendar = true }
+                        next.forEach { day -> Chip(Say.shortDay(day), day == to) { shell.tick(); to = day } }
+                        Chip(if (far) Say.shortDate(to) else "Pick a day", far) { calendar = true }
                     }
                 }
                 Label("Why?", Modifier.padding(top = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val reasons = listOf(Reason.OUT_OF_TIME, Reason.TOO_TIRED, Reason.BLOCKED, Reason.TOO_BIG, Reason.FORGOT) + if (pick == Pick.DROP) listOf(Reason.NOT_NEEDED) else emptyList()
-                    reasons.forEach { r -> Chip(Say.reason(r), r == why) { shell.sound.tick(); why = if (why == r) null else r } }
+                    reasons.forEach { r -> Chip(Say.reason(r), r == why) { shell.tick(); why = if (why == r) null else r } }
                 }
             }
         }
@@ -178,7 +183,7 @@ private fun ItemCard(shell: Shell, item: Item) {
     val solid = if (look.dark) Color(0xFF1C1A1F) else look.card
     Card(radius = 30.dp, padding = androidx.compose.foundation.layout.PaddingValues(20.dp), gap = 22.dp, color = solid) {
         Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Small(listOfNotNull(item.start?.let(Say::time), Say.minutes(item.minutes)).joinToString(", "), figures = true)
+            Small(listOfNotNull(item.start?.let(Say::time), Say.minutes(item.minutes)).joinToString(", "))
             if (item.must) Tag("Must", look.emberWash, look.emberInk)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -186,7 +191,7 @@ private fun ItemCard(shell: Shell, item: Item) {
             val times = when (item.moves) { 0 -> null; 1 -> "Moved once before."; 2 -> "Moved twice before."; else -> "Moved ${item.moves} times before." }
             val goal = shell.aimOf(item)?.goal?.title?.let { "$it." }
             val state = if (item.state == State.RUNNING) "Still running." else null
-            listOfNotNull(goal, state, times).takeIf { it.isNotEmpty() }?.let { Small(it.joinToString(" "), size = 15) }
+            listOfNotNull(goal, state, times).takeIf { it.isNotEmpty() }?.let { parts -> Small(if (parts.size == 1) parts[0].removeSuffix(".") else parts.joinToString(" "), size = 15) }
         }
     }
 }
@@ -194,9 +199,9 @@ private fun ItemCard(shell: Shell, item: Item) {
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Big(icon: ImageVector, text: String, wash: Color, ink: Color, chosen: Pick?, me: Pick, onPick: (Pick) -> Unit) {
     val on = chosen == me
-    val strength by animateFloatAsState(if (chosen == null || on) 1f else .42f, label = "answer")
     Column(
-        Modifier.weight(1f).press(role = Role.RadioButton, state = if (on) "Chosen" else null) { onPick(me) }.graphicsLayer { alpha = strength }.heightIn(min = 92.dp).clip(RoundedCornerShape(28.dp)).background(wash).padding(vertical = 12.dp),
+        Modifier.weight(1f).press(state = if (on) "Chosen" else null) { onPick(me) }.heightIn(min = 92.dp).clip(RoundedCornerShape(28.dp)).background(wash)
+            .then(if (on) Modifier.border(1.75.dp, ink, RoundedCornerShape(28.dp)) else Modifier).padding(vertical = 12.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(icon, size = 24.dp, color = ink)

@@ -40,9 +40,6 @@ class Marbles {
     private var random = Random(11)
     internal val any: Boolean get() = list.isNotEmpty()
 
-    /** Called when the lens takes one in. */
-    var onTaken: () -> Unit = {}
-
     fun clear() { list = emptyList(); takeIn = false }
 
     /** Lets [count] of them out of the lens. Call it once per marble with a short wait between. */
@@ -92,7 +89,6 @@ class Marbles {
                 if (d < lens.r * .72f) {
                     m.gone = true
                     lens.wobble = min(.06f, lens.wobble + .016f)
-                    onTaken()
                 }
             } else {
                 ax = (m.homeX - m.x) * 5 - m.vx * 1.7f

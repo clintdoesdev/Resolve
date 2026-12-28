@@ -5,8 +5,8 @@ import android.content.Intent
 import com.novapixelstudios.resolve.alarm.Alarms
 import com.novapixelstudios.resolve.alarm.Doors
 import com.novapixelstudios.resolve.planner.Ring
-import kotlinx.serialization.json.Json
 import java.time.LocalDate
+import kotlinx.serialization.json.Json
 
 /** Turns what an alert or a widget wants to open into an intent for the right activity. */
 class AppDoors(private val context: Context) : Doors {

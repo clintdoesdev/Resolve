@@ -13,9 +13,9 @@ import com.novapixelstudios.resolve.data.SavedPlan
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Rules
+import com.novapixelstudios.resolve.planner.Say as Words
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
-import com.novapixelstudios.resolve.planner.Say as Words
 
 /**
  * Everything RESOLVE puts in the notification shade.
@@ -128,7 +128,7 @@ class Notices(private val context: Context, private val now: Now, private val do
                 .setRequestPromotedOngoing(true)
                 .addAction(0, context.getString(R.string.pause), answer(AnswerReceiver.PAUSE, item.id))
         } else if (item.paused) {
-            b.setShowWhen(false).setContentText("Paused, ${Words.minutes(((item.leftMs(at) + 59_999) / 60_000).toInt())} left")
+            b.setShowWhen(false).setContentText("Paused, ${Words.minutes((item.leftMs(at) / 60_000).toInt().coerceAtLeast(1))} left")
                 .addAction(0, context.getString(R.string.go_on), answer(AnswerReceiver.GO_ON, item.id))
         } else {
             b.setShowWhen(false).setContentText("The planned time is over")

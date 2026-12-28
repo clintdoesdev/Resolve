@@ -35,7 +35,6 @@ import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.SlideBar
 import com.novapixelstudios.resolve.design.Small
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Switch
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
@@ -60,7 +59,7 @@ import kotlin.math.ceil
 private fun counted(c: Counts, unit: String): Pair<String, String> = when (c) {
     Counts.EACH_TIME -> "Each time" to "Every time you finish the step counts as one"
     Counts.LOGGED_NUMBER -> "A number" to "You write down how many ${unit.ifBlank { "you did" }} each time"
-    Counts.WHEN_FINISHED -> "When finished" to "The step takes a few days, and counts as one when it is finished for good"
+    Counts.WHEN_FINISHED -> "When done" to "The step takes a few days, and counts as one when it is finished for good"
 }
 
 /** How many of the days from [from] to [to] are in [days]. */
@@ -114,7 +113,7 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
                     start = if (same) t.start else from, end = if (same) t.end else q.end,
                 ),
             )
-            shell.sound.tick()
+            shell.tick()
             shell.nav.back()
         } else {
             val goal = before?.goal?.copy(title = title.trim(), why = why.trim()) ?: Goal(title = title.trim(), why = why.trim(), year = year)
@@ -128,7 +127,7 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
                 null
             }
             val id = shell.store.plant(goal, target, first, stepsOf = before?.target?.id?.takeIf { hasSteps && keep })
-            shell.sound.play(Sound.SETTLE)
+            shell.tick()
             shell.nav.swap(Route.GoalPage(id))
         }
     }
@@ -150,23 +149,23 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
                 BoxedLine(unit, "runs", Modifier.weight(1.3f), label = "Of what", filter = { it.take(24) }) { unit = it }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 1..4) if (Quarter(year, i).end >= today || i == quarter) Chip("Q$i", i == quarter) { shell.sound.tick(); quarter = i }
+                for (i in 1..4) if (Quarter(year, i).end >= today || i == quarter) Chip("Q$i", i == quarter) { shell.tick(); quarter = i }
             }
             if (n != null && unit.isNotBlank()) Small("${Say.amount(n, unit.trim())} by ${Say.date(q.end)}. That is ${rate(n / weeks)}.", Modifier.padding(horizontal = 4.dp), size = 15)
         }
-        if (hasSteps && old == null) Toggle("Keep the same steps", before.steps.filter { !it.stopped && !it.finished }.joinToString(", ") { it.title }, keep) { shell.sound.tick(); keep = !keep }
+        if (hasSteps && old == null) Toggle("Keep the same steps", before.steps.filter { !it.stopped && !it.finished }.joinToString(", ") { it.title }, keep) { shell.tick(); keep = !keep }
         if (asksStep) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("The first step")
                 BoxedLine(step, "Run 5 km", label = "The step") { step = it }
-                CountsPicker(counts, unit) { shell.sound.tick(); counts = it }
+                CountsPicker(counts, unit) { shell.tick(); counts = it }
             }
             if (step.isNotBlank()) {
                 Length(minutes) { minutes = it; shell.haptics.play(Feeling.TICK) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Label("On these days")
-                    WeekDays(days) { d -> shell.sound.tick(); days = if (d in days) days - d else days + d }
-                    Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.fillMaxWidth(), label = "Start time") { shell.sound.play(Sound.TAP); clock = true }
+                    WeekDays(days) { d -> shell.tick(); days = if (d in days) days - d else days + d }
+                    Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.fillMaxWidth(), label = "Start time") { clock = true }
                     if (n != null && counts == Counts.EACH_TIME && days.isNotEmpty()) {
                         val can = sessions(days, from, q.end)
                         val need = ceil(n / weeks - 1e-9).toInt()
@@ -189,9 +188,10 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
 /** "3 a week", "one every 3 weeks". */
 private fun rate(perWeek: Double): String = Say.perWeek(if (perWeek > 1) ceil(perWeek - 1e-9) else perWeek)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CountsPicker(chosen: Counts, unit: String, onPick: (Counts) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp), Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
         Counts.entries.forEach { c -> Chip(counted(c, unit).first, c == chosen) { onPick(c) } }
     }
     Small(counted(chosen, unit.trim()).second + ".", Modifier.padding(horizontal = 4.dp), size = 15)
@@ -201,7 +201,7 @@ private fun CountsPicker(chosen: Counts, unit: String, onPick: (Counts) -> Unit)
 private fun Length(minutes: Int, onChange: (Int) -> Unit) = Column {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Label("How long")
-        Txt(Say.minutes(minutes), type(17, 530, figures = true), Modifier.padding(end = 4.dp))
+        Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
     }
     SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes, onChange = onChange)
 }
@@ -254,7 +254,7 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
                 counts = counts, proof = kind, proofUnit = if (kind == ProofKind.NUMBER) unit.ifBlank { null } else null, due = due,
             ),
         )
-        shell.sound.play(Sound.SETTLE)
+        shell.tick()
         shell.nav.back()
         shell.say(if (old != null) "Changed" else if (days.isEmpty()) "Due ${Say.shortDate(due!!)}" else "${title.trim()}, ${daysSaid(days)}")
     }
@@ -267,34 +267,34 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
         }
         if (aim != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("What counts")
-            CountsPicker(counts, unit) { shell.sound.tick(); counts = it }
+            CountsPicker(counts, unit) { shell.tick(); counts = it }
         }
         Length(minutes) { minutes = it; shell.haptics.play(Feeling.TICK) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("On these days")
-            WeekDays(days) { d -> shell.sound.tick(); days = if (d in days) days - d else days + d }
+            WeekDays(days) { d -> shell.tick(); days = if (d in days) days - d else days + d }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.weight(1f), label = "Start time") { shell.sound.play(Sound.TAP); sheet = "time" }
-                if (counts == Counts.WHEN_FINISHED || due != null) Field(Icons.Calendar, due?.let { "By ${Say.shortDate(it)}" } ?: "No date", Modifier.weight(1f), label = "Finish by") { shell.sound.play(Sound.TAP); sheet = "due" }
+                Field(Icons.Clock, time?.let(Say::time) ?: "Any time", Modifier.weight(1f), label = "Start time") { sheet = "time" }
+                if (counts == Counts.WHEN_FINISHED || due != null) Field(Icons.Calendar, due?.let { "By ${Say.shortDate(it)}" } ?: "No date", Modifier.weight(1f), label = "Finish by") { sheet = "due" }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")
-            Levels(level) { level = it; shell.sound.tick() }
+            Levels(level) { level = it; shell.tick() }
         }
         Toggle("A must by default", if (time == null) "Needs a start time first" else "It takes one of the three places on its days", must && time != null) {
-            if (time == null) sheet = "must" else { shell.sound.tick(); must = !must }
+            if (time == null) sheet = "must" else { shell.tick(); must = !must }
         }
         if (aim == null || counts != Counts.LOGGED_NUMBER) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("What shows it was done")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((kind, name) in listOf(ProofKind.NONE to "Nothing", ProofKind.NUMBER to "A number", ProofKind.NOTE to "A note", ProofKind.PHOTO to "A photo")) Chip(name, kind == proof) { shell.sound.tick(); proof = kind }
+                for ((kind, name) in listOf(ProofKind.NONE to "Nothing", ProofKind.NUMBER to "A number", ProofKind.NOTE to "A note", ProofKind.PHOTO to "A photo")) Chip(name, kind == proof) { shell.tick(); proof = kind }
             }
         }
         if (old != null) SoftPill(if (old.stopped) "Start it again" else "Stop repeating it", Modifier.fillMaxWidth(), if (old.stopped) Icons.Repeat else Icons.Trash) {
             shell.act {
                 if (old.stopped) shell.store.save(old.copy(stopped = false)) else shell.store.deleteStep(old.id)
-                shell.sound.play(if (old.stopped) Sound.SETTLE else Sound.DROPPED)
+                shell.tick()
                 shell.nav.back()
                 shell.say(if (old.stopped) "${old.title} is back" else "${old.title} stops coming back")
             }

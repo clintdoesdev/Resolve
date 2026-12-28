@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,11 +27,8 @@ import com.novapixelstudios.resolve.design.Haptics
 import com.novapixelstudios.resolve.design.LensDriver
 import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Pull
-import com.novapixelstudios.resolve.design.SoundKit
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.type
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * The part of the glass that shows at the bottom of the screen, and the only place it can be pulled from.
@@ -42,18 +38,13 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun Dome(
-    text: String, glass: LensDriver, sound: SoundKit, haptics: Haptics, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true,
+    text: String, glass: LensDriver, haptics: Haptics, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true,
     onTap: () -> Unit = {}, onLetGo: () -> Unit,
 ) {
     val look = LocalLook.current
-    val scope = rememberCoroutineScope()
     val letGo by rememberUpdatedState(onLetGo)
     val tap by rememberUpdatedState(onTap)
     val bottom = bottomInset()
-
-    fun hush(ms: Int) = scope.launch {
-        for (i in 9 downTo 0) { sound.fade(i / 10f); delay(ms / 10L) }
-    }
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Box(
             modifier.fillMaxWidth().height(176.dp + bottom)
@@ -70,23 +61,21 @@ fun Dome(
                         val speed = VelocityTracker()
                         // The finger is followed on the screen, not in this box, because the box is only the bottom of it.
                         glass.grab(down.position.x / dp, down.position.y / dp)
-                        sound.sing()
                         speed.addPosition(down.uptimeMillis, down.position)
                         var passed = false
                         drag(down.id) { change ->
                             speed.addPosition(change.uptimeMillis, change.position)
                             val v = speed.calculateVelocity()
                             glass.pullTo(change.position.x / dp, change.position.y / dp, v.x / dp, v.y / dp)
-                            sound.bend(glass.pulled)
                             val past = glass.pulled > LensDriver.ENOUGH
                             if (past && !passed) haptics.play(Feeling.PASS)
                             passed = past
                             change.consume()
                         }
                         when (glass.release(speed.calculateVelocity().y / dp)) {
-                            Pull.LET_GO -> { hush(300); haptics.play(Feeling.LET_GO); letGo() }
-                            Pull.FELL_BACK -> hush(700)
-                            Pull.TAPPED -> { hush(400); tap() }
+                            Pull.LET_GO -> { haptics.play(Feeling.LET_GO); letGo() }
+                            Pull.FELL_BACK -> Unit
+                            Pull.TAPPED -> tap()
                         }
                     }
                 },

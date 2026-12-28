@@ -84,11 +84,13 @@ internal fun DrawScope.drawLight(
 ) {
     val arc = arcOf.coerceIn(0f, 1f)
     val steps = max(24, (120 * arc).toInt())
+    // The two ends of a part of a ring are as soft as its inner edge.
+    val end = if (arc > .99f || radius <= 0f) 0f else (1 - taper) * minOf(1.5f * width / radius, arc * PI.toFloat() * .8f)
 
-    fun band(inner: Float, outer: Float): Path = Path().apply {
+    fun band(inner: Float, outer: Float, grow: Float): Path = Path().apply {
         fun point(i: Int, at: Float): Offset {
             val g = i / steps.toFloat()
-            val angle = from + g * arc * 2 * PI.toFloat()
+            val angle = from - grow + g * (arc * 2 * PI.toFloat() + 2 * grow)
             val w = width * (1 - taper + taper * (.08f + .92f * sin(PI.toFloat() * g).coerceAtLeast(0f).pow(.85f)))
             val out = radius + at * w
             return Offset(c.x + cos(angle) * out, c.y + sin(angle) * out)
@@ -97,12 +99,12 @@ internal fun DrawScope.drawLight(
         for (i in steps downTo 0) point(i, inner).let { lineTo(it.x, it.y) }
         close()
     }
-    val layers = 9
+    val layers = 14
     for (i in 0 until layers) {
         // Many thin steps from the soft inside to the hot edge look like one blurred light.
         val t = i / (layers - 1f)
         val color = if (t < .55f) mix(soft, mid, t / .55f) else mix(mid, hot, (t - .55f) / .45f)
-        drawPath(band(-2.4f + 2.35f * t, .85f), color.copy(alpha = (alpha * (.08f + .92f * t * t)).coerceIn(0f, 1f)))
+        drawPath(band(-2.4f + 2.35f * t, .85f, end * (.55f - 1.1f * t)), color.copy(alpha = (alpha * (.05f + .95f * t * t)).coerceIn(0f, 1f)))
     }
 }
 

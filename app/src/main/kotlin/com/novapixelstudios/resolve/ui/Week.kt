@@ -54,12 +54,12 @@ import com.novapixelstudios.resolve.planner.Record
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.TargetState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 fun weekNumber(date: LocalDate): Int = date.get(WeekFields.ISO.weekOfWeekBasedYear())
@@ -90,7 +90,7 @@ fun WeekPage() {
     Page(gap = 18.dp, foot = {
         Pill("Done with this week", Modifier.fillMaxWidth(), enabled = closing.isEmpty()) {
             shell.graph.settings.update { it.copy(reviewed = monday) }
-            shell.sound.play(Sound.SETTLE)
+            shell.tick()
             shell.nav.back()
         }
         if (closing.isNotEmpty()) Small("${Say.things(closing.size, "target")} still ${if (closing.size == 1) "needs" else "need"} an answer")
@@ -130,7 +130,7 @@ fun WeekPage() {
         val live = shell.aims.filter { it.target.state == TargetState.ACTIVE && it !in closing && it.target.start <= today }
         if (live.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Section("Goals", Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
-            live.forEach { AimRow(it, today) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Review(it.target.id)) } }
+            live.forEach { AimRow(it, today) { shell.nav.go(Route.Review(it.target.id)) } }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +146,7 @@ fun WeekPage() {
                     val top = maxOf(free, load.max()).coerceAtLeast(1)
                     next.forEachIndexed { i, d ->
                         Column(
-                            Modifier.weight(1f).press("${Say.weekday(d)}, ${if (load[i] == 0) "nothing planned" else Say.minutes(load[i])}") { shell.sound.play(Sound.TAP); shell.calendarDay = d; shell.nav.start(Route.Calendar) },
+                            Modifier.weight(1f).press("${Say.weekday(d)}, ${if (load[i] == 0) "nothing planned" else Say.minutes(load[i])}") { shell.calendarDay = d; shell.nav.start(Route.Calendar) },
                             Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)).background(look.track), Alignment.BottomCenter) {
@@ -179,15 +179,15 @@ private fun Closing(shell: Shell, aim: Aim, last: Boolean, landed: Boolean) {
     fun close(what: suspend () -> Unit, good: Boolean, says: String) {
         shell.act {
             what()
-            // The long chord is only for a quarter that is closed with something to show for it.
-            shell.sound.play(if (last && (good || landed)) Sound.QUARTER_LANDED else if (good) Sound.DONE_MUST else Sound.MOVED)
+            // The chord is only for a quarter that is closed with something to show for it.
+            if (last && (good || landed)) shell.sound.play(Sound.DAY_RESOLVED) else shell.tick()
             shell.say(says)
         }
     }
     Card(radius = 30.dp, padding = PaddingValues(18.dp), gap = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Txt(aim.goal.title, type(21, 560, 1.15f, -.01f))
-            Small("${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}${if (reached) ". It landed." else ", ${Say.number(left)} short."}", size = 15, figures = true)
+            Small("${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}${if (reached) ". It landed." else ", ${Say.number(left)} short."}", size = 15)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (reached) Answer(Icons.Check, "Landed", look.limeWash, look.limeInk) { close({ shell.store.close(aim.target.id, TargetState.LANDED) }, true, "${aim.goal.title} landed") }
@@ -217,7 +217,7 @@ fun ShareQuarter(shell: Shell, quarter: Quarter) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Section("${quarter.name} on one card", Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
         Image(picture.asImageBitmap(), "${quarter.name} ${quarter.year}: ${ends.values.count { it == DayEnd.RESOLVED }} days resolved", Modifier.fillMaxWidth().aspectRatio(picture.width.toFloat() / picture.height).clip(RoundedCornerShape(30.dp)))
-        SoftPill("Share it", Modifier.fillMaxWidth(), Icons.Share) { shell.sound.play(Sound.TAP); shell.act { withContext(Dispatchers.IO) { QuarterCard.share(context, picture, quarter) } } }
+        SoftPill("Share it", Modifier.fillMaxWidth(), Icons.Share) { shell.act { withContext(Dispatchers.IO) { QuarterCard.share(context, picture, quarter) } } }
     }
 }
 

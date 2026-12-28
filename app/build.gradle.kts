@@ -59,7 +59,13 @@ android {
     }
 
     buildFeatures { buildConfig = true }
-    testOptions { unitTests { isIncludeAndroidResources = true } }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // Draws the way a phone does, with shaders and blur, when a test looks at the picture.
+            all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+        }
+    }
 }
 
 dependencies {

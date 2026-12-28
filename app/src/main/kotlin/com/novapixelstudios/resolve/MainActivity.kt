@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.AlarmClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,7 +29,9 @@ class MainActivity : ComponentActivity() {
     private var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !ready }
+        // The first frame waits for the plan, but never for longer than a second.
+        val latest = SystemClock.uptimeMillis() + 1000
+        installSplashScreen().setKeepOnScreenCondition { !ready && SystemClock.uptimeMillis() < latest }
         super.onCreate(savedInstanceState)
         bars(dark = true)
         if (savedInstanceState == null) asked = AppDoors.routeOf(intent)

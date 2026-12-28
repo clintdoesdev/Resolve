@@ -39,8 +39,8 @@ import com.novapixelstudios.resolve.planner.Problem
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.route
-import kotlinx.coroutines.delay
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /** Turns the list into a promise: three musts, and the glass waiting under them. */
 @Composable
@@ -49,12 +49,12 @@ fun SignPage(date: LocalDate) {
     val look = LocalLook.current
     val draft = shell.draft(date)
     var timeFor by remember { mutableStateOf<DraftLine?>(null) }
-    val pick = { shell.sound.play(Sound.TAP); shell.nav.go(Route.Pick(date.route)) }
+    val pick = { shell.nav.go(Route.Pick(date.route)) }
 
     LaunchedEffect(draft.signed) { if (draft.signed && !shell.signing) shell.nav.start(Route.Today) }
-    Page(gap = 16.dp) {
+    Page(gap = 16.dp, clear = 78.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            RoundButton(Icons.ChevronLeft, "Back", iconSize = 22.dp) { shell.sound.play(Sound.TAP); shell.nav.start(Route.Today) }
+            RoundButton(Icons.ChevronLeft, "Back", iconSize = 22.dp) { shell.nav.start(Route.Today) }
             Column(Modifier.weight(1f)) {
                 Small(Say.longDate(date))
                 Txt(if (date == shell.today) Say.time(shell.now.toLocalTime()) else "Tomorrow", Type.title)
@@ -71,7 +71,7 @@ fun SignPage(date: LocalDate) {
         }
         if (n == 0) {
             Small("Add what you want to do today, or pick from your goals.", size = 16)
-            SoftPill("Add something", Modifier.fillMaxWidth(), Icons.Plus) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Add(day = date.route)) }
+            SoftPill("Add something", Modifier.fillMaxWidth(), Icons.Plus) { shell.nav.go(Route.Add(day = date.route)) }
             return@Page
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,7 +81,7 @@ fun SignPage(date: LocalDate) {
                 ItemRow(
                     Say.time(item.start!!), item.title, shell.under(item, must = false) + if (passed) ", that time has passed" else "",
                     end = { Txt("${i + 1}", type(22, 350, 1.1f, figures = true), color = look.emberInk) },
-                ) { shell.sound.play(Sound.TAP); timeFor = line }
+                ) { timeFor = line }
             }
             if (musts.size < Rules.MUSTS && n > musts.size) SoftPill(if (musts.isEmpty()) "Pick your musts" else "Pick another must", Modifier.fillMaxWidth().padding(top = 2.dp), onClick = pick)
         }
@@ -89,8 +89,8 @@ fun SignPage(date: LocalDate) {
             if (musts.size < n) Small((if (musts.isEmpty()) "" else "Also: ") + draft.others.joinToString(", ") { it.title.replaceFirstChar { c -> if (musts.isEmpty()) c.uppercaseChar() else c.lowercaseChar() } }, lines = 3)
             Bar(draft.minutes.toFloat() / draft.free.coerceAtLeast(1), if (draft.over > 0) look.ember else look.ink, Modifier.padding(vertical = 2.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Small("${Say.minutes(draft.minutes)} planned", figures = true)
-                Small("${Say.minutes(draft.free)} free", figures = true)
+                Small("${Say.minutes(draft.minutes)} planned")
+                Small("${Say.minutes(draft.free)} free")
             }
         }
         draft.problems.forEach { problem ->
@@ -99,7 +99,7 @@ fun SignPage(date: LocalDate) {
                     Txt("${Say.minutes(problem.minutes)} more than you have.", Type.title, color = look.emberInk)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("Cut something", false, onClick = pick)
-                        Chip("Sign it anyway", draft.accepted) { shell.sound.tick(); draft.accepted = !draft.accepted }
+                        Chip("Sign it anyway", draft.accepted) { shell.tick(); draft.accepted = !draft.accepted }
                     }
                 }
                 is Problem.MustNeedsTime -> SoftPill("When do you start “${problem.item.title}”?", Modifier.fillMaxWidth()) { timeFor = draft.lines.first { it.item === problem.item } }
@@ -118,7 +118,7 @@ fun SignOnTop(date: LocalDate) {
     val draft = shell.draft(date)
     if (shell.signing) return
     Dome(
-        if (draft.canSign) "Swipe up to sign" else if (draft.over > 0) "Too much to sign" else "Nothing to sign yet", shell.glass, shell.sound, shell.haptics, Modifier.spot("dome"), enabled = draft.canSign,
+        if (draft.canSign) "Swipe up to sign" else if (draft.over > 0) "Too much to sign" else "Nothing to sign yet", shell.glass, shell.haptics, Modifier.spot("dome"), enabled = draft.canSign,
         onTap = { shell.say("Pull it up to sign") },
     ) { shell.sign(draft) }
 }
@@ -133,7 +133,6 @@ fun Shell.sign(draft: DraftModel) {
             val y = glass.height * .43f
             glass.riseTo(y, 104f, Light.EMBER)
             glass.feel(110f, 15f)
-            glass.marbles.onTaken = { sound.tick(.5f, feel = false) }
             glass.marbles.gather(glass, draft.picked.size.coerceIn(3, 8), y)
             delay(240)
             glass.ease(Part.GLOW, 1f, 8f)

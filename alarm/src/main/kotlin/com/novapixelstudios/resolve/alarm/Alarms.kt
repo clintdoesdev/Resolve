@@ -23,13 +23,13 @@ import com.novapixelstudios.resolve.planner.RuleBroken
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** The screens an alert can open. Only the app knows which activities those are. */
 interface Doors {

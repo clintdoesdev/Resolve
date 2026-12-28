@@ -66,11 +66,11 @@ import com.novapixelstudios.resolve.design.press
 import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.Hours
 import com.novapixelstudios.resolve.planner.Say
+import java.time.DayOfWeek
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.DayOfWeek
-import kotlin.math.sin
 
 const val SOURCE = "https://github.com/clintdoesdev/resolve"
 
@@ -89,7 +89,7 @@ fun SettingsPage() {
     val look = LocalLook.current
     val s by shell.graph.settings.flow.live(shell.settings)
     val bad = remember(shell.now, s.autoStart) { shell.graph.health.checks(s.autoStart).count { !it.ok } }
-    val go = { to: Route -> shell.sound.play(Sound.TAP); shell.nav.go(to) }
+    val go = { to: Route -> shell.nav.go(to) }
     var closing by remember { mutableStateOf(false) }
 
     Page(gap = 18.dp) {
@@ -98,29 +98,29 @@ fun SettingsPage() {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 DayRing(s.hours, 84.dp, 7.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                    Txt("${Say.time(s.hours.wake)} to ${Say.time(s.hours.sleep)}", type(21, 560, 1.2f, -.01f, figures = true))
+                    Txt("${Say.time(s.hours.wake)} to ${Say.time(s.hours.sleep)}", type(21, 560, 1.2f, -.01f))
                     Small("${Say.minutes(s.hours.awakeMinutes)} awake. Quiet at night.", size = 15)
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Theme")
-            Choices(listOf(Triple(Theme.DARK, "Dark", Icons.Moon), Triple(Theme.LIGHT, "Light", Icons.Sun), Triple(Theme.AUTO, "Auto", Icons.SunMoon)), s.theme) { t -> shell.sound.tick(); shell.graph.settings.update { it.copy(theme = t) } }
+            Choices(listOf(Triple(Theme.DARK, "Dark", Icons.Moon), Triple(Theme.LIGHT, "Light", Icons.Sun), Triple(Theme.AUTO, "Auto", Icons.SunMoon)), s.theme) { t -> shell.tick(); shell.graph.settings.update { it.copy(theme = t) } }
         }
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.AlarmCheck, "Alarm check", if (bad == 0) "All good" else "$bad to fix", warn = bad > 0) { go(Route.AlarmCheck()) }
-            SettingRow(Icons.SoundOn, "Sounds", if (s.sound) "On" else "Off") { go(Route.Sounds) }
-            SettingRow(Icons.Sunset, "Close the day", Say.time(s.hours.close)) { shell.sound.play(Sound.TAP); closing = true }
+            SettingRow(Icons.SoundOn, "Sounds", if (s.sound) "On" else "Only alerts") { go(Route.Sounds) }
+            SettingRow(Icons.Sunset, "Close the day", Say.time(s.hours.close)) { closing = true }
             SettingRow(Icons.Leaf, "Rest days", restSaid(s.hours.restDays)) { go(Route.DayShape) }
         }
         Card(radius = 30.dp, padding = listCard) {
-            SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.sound.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
-            SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.sound.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
+            SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
+            SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
         }
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Save, "Backup", if (s.backupFolder != null) "Every week" else if (s.lastBackup > 0) Say.shortDate(shell.graph.now.localAt(s.lastBackup).toLocalDate()) else "Off") { go(Route.BackupPage) }
             SettingRow(Icons.Checks, "Alarm log") { go(Route.AlarmLog) }
-            SettingRow(Icons.Info, "Show the tips again") { shell.sound.play(Sound.TAP); shell.guide.replay() }
+            SettingRow(Icons.Info, "Show the tips again") { shell.guide.replay() }
             SettingRow(Icons.Code, "About and source code") { go(Route.About) }
         }
     }
@@ -156,15 +156,15 @@ fun DayShapePage() {
         BackBar("Your day")
         Headline("${Say.minutes(s.hours.awakeMinutes)} awake,", "${Say.minutes(s.freeMinutes)} to plan")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { shell.sound.play(Sound.TAP); sheet = "wake" }
-            Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { shell.sound.play(Sound.TAP); sheet = "close" }
-            Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { shell.sound.play(Sound.TAP); sheet = "sleep" }
+            Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { sheet = "wake" }
+            Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { sheet = "close" }
+            Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { sheet = "sleep" }
             Small("Between going quiet and waking up, nothing makes a sound.", Modifier.padding(horizontal = 4.dp), size = 15)
         }
         FreeHours(s.freeMinutes) { m -> shell.haptics.play(Feeling.TICK); shell.graph.settings.update { it.copy(freeMinutes = m) } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Rest days, every week")
-            WeekDays(s.hours.restDays) { d -> shell.sound.tick(); shell.set { it.copy(hours = it.hours.copy(restDays = if (d in it.hours.restDays) it.hours.restDays - d else it.hours.restDays + d)) } }
+            WeekDays(s.hours.restDays) { d -> shell.tick(); shell.set { it.copy(hours = it.hours.copy(restDays = if (d in it.hours.restDays) it.hours.restDays - d else it.hours.restDays + d)) } }
             Small("Nothing rings on a rest day, and it never counts against you. One free day can be set in the calendar.", Modifier.padding(horizontal = 4.dp), size = 15)
         }
     }
@@ -180,28 +180,21 @@ fun DayShapePage() {
 fun FreeHours(minutes: Int, onChange: (Int) -> Unit) = Column {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Label("Free time on a normal day")
-        Txt(Say.minutes(minutes), type(17, 530, figures = true), Modifier.padding(end = 4.dp))
+        Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
     }
     SlideBar(minutes.coerceIn(60, 720), 60..720 step 30, "Free time on a normal day", say = Say::minutes, onChange = onChange)
     Small("Work, school and meals are not free time. The app won’t let you plan more than this without asking.", Modifier.padding(horizontal = 4.dp), size = 15)
 }
 
 private val groups = listOf(
-    "Calls" to listOf(
-        Triple(Sound.HEADS_UP, "Heads-up", "10 minutes before"), Triple(Sound.CALL, "First call", "At the time"),
-        Triple(Sound.CALL_AGAIN, "Second call", "3 minutes late"), Triple(Sound.ALARM_RING, "Full alarm", "6 minutes late, until you act"),
+    "Alerts, always on" to listOf(
+        Triple(Sound.HEADS_UP, "Heads-up", "10 minutes before"), Triple(Sound.CALL, "First call", "At the time"), Triple(Sound.CALL_AGAIN, "Second call", "3 minutes late"),
+        Triple(Sound.ALARM_RING, "Full alarm", "A must, 6 minutes late, until you act"), Triple(Sound.TIME_UP, "Time is up", "The planned time has passed"),
     ),
-    "Work" to listOf(
-        Triple(Sound.START, "Start", "The timer opens"), Triple(Sound.TIME_UP, "Time is up", "The planned time has passed"),
-        Triple(Sound.DONE, "Done", "One item"), Triple(Sound.DONE_MUST, "Must done", "One of your three"),
-    ),
-    "The day" to listOf(
-        Triple(Sound.SIGN, "Day signed", "Morning"), Triple(Sound.MOVED, "Moved", "It gets a new date"), Triple(Sound.DROPPED, "Dropped", "You let it go"),
-        Triple(Sound.DAY_RESOLVED, "Day resolved", "Nothing left open"), Triple(Sound.QUARTER_LANDED, "Quarter landed", "Four times a year"),
-    ),
+    "Moments" to listOf(Triple(Sound.DONE, "Done", "One item"), Triple(Sound.SIGN, "Day signed", "Once, in the morning"), Triple(Sound.DAY_RESOLVED, "Day resolved", "Once, when nothing is left open")),
 )
 
-/** Every sound, to listen to, and the two switches that matter. */
+/** The eight sounds of the app, and the switches for them. Taps, sliders and pages are silent on purpose. */
 @Composable
 fun SoundsPage() {
     val shell = LocalShell.current
@@ -210,17 +203,17 @@ fun SoundsPage() {
     LaunchedEffect(playing) { playing?.let { delay(it.ms.toLong()); playing = null } }
     Page(gap = 18.dp) {
         BackBar("Sounds")
-        Headline("Glass, piano", "and hand chimes")
+        Headline("Quiet,", "until something is due")
         Card(radius = 30.dp, padding = listCard) {
-            SettingRow(Icons.SoundOn, "Touch sounds", sub = "Alarms always ring", end = { Switch(s.sound) }) { shell.graph.settings.update { it.copy(sound = !it.sound) }; shell.sound.tick() }
-            SettingRow(Icons.Vibrate, "Vibration", end = { Switch(s.vibrate) }) { shell.graph.settings.update { it.copy(vibrate = !it.vibrate) }; shell.sound.tick() }
-            SettingRow(Icons.Bell, "Plain alarm tone", sub = "A low beep in place of the piano, for heavy sleepers", end = { Switch(s.plainAlarm) }) { shell.graph.settings.update { it.copy(plainAlarm = !it.plainAlarm) }; shell.sound.tick() }
+            SettingRow(Icons.SoundOn, "Moments", sub = "Done, day signed and day resolved", end = { Switch(s.sound) }) { shell.graph.settings.update { it.copy(sound = !it.sound) }; shell.tick() }
+            SettingRow(Icons.Vibrate, "Vibration", sub = "A light tick for choices and sliders", end = { Switch(s.vibrate) }) { shell.graph.settings.update { it.copy(vibrate = !it.vibrate) }; shell.tick() }
+            SettingRow(Icons.Bell, "Plain alarm tone", sub = "A low beep in place of the piano, for heavy sleepers", end = { Switch(s.plainAlarm) }) { shell.graph.settings.update { it.copy(plainAlarm = !it.plainAlarm) }; shell.tick() }
         }
         groups.forEach { (name, sounds) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label(name)
                 Card(radius = 30.dp, padding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) {
-                    sounds.forEach { (sound, title, sub) -> SoundRow(title, sub, sound == playing) { if (!s.sound) shell.say("Touch sounds are off") else { shell.sound.stop(); shell.sound.play(sound); playing = sound } } }
+                    sounds.forEach { (sound, title, sub) -> SoundRow(title, sub, sound == playing) { shell.sound.preview(sound); playing = sound } }
                 }
             }
         }
@@ -263,7 +256,7 @@ fun BackupsPage() {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Backups.MIME)) { uri ->
         if (uri != null) shell.act {
             val ok = runCatching { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")!!.use { shell.graph.backups.save(it) } } }.isSuccess
-            if (ok) { shell.graph.settings.update { it.copy(lastBackup = shell.graph.now.ms()) }; shell.sound.play(Sound.DONE) }
+            if (ok) { shell.graph.settings.update { it.copy(lastBackup = shell.graph.now.ms()) }; shell.tick() }
             shell.say(if (ok) "Saved" else "That place can not be written to")
         }
     }
@@ -277,13 +270,12 @@ fun BackupsPage() {
             }
             shell.graph.settings.update { it.copy(backupFolder = uri.toString()) }
             val ok = shell.graph.weekly.save()
-            shell.sound.play(if (ok) Sound.DONE else Sound.TAP)
+            shell.tick()
             shell.say(if (ok) "Saved. The next one comes in a week" else "That folder can not be written to")
             if (!ok) shell.graph.settings.update { it.copy(backupFolder = null) }
         }
     }
     fun launch(block: () -> Unit) {
-        shell.sound.play(Sound.TAP)
         try { block() } catch (_: ActivityNotFoundException) { shell.say("This phone has no file picker") }
     }
 
@@ -293,7 +285,7 @@ fun BackupsPage() {
         Small("Your goals, days, proof and alarm log go into one normal zip file. Nothing is sent anywhere: RESOLVE has no internet access.", size = 16)
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Folder, "Every week", if (s.backupFolder == null) "Pick a folder" else "On", sub = s.backupFolder?.let { folderName(it) }) {
-                if (s.backupFolder == null) launch { folder.launch(null) } else { shell.sound.tick(); shell.graph.settings.update { it.copy(backupFolder = null) }; shell.say("Weekly backups are off") }
+                if (s.backupFolder == null) launch { folder.launch(null) } else { shell.tick(); shell.graph.settings.update { it.copy(backupFolder = null) }; shell.say("Weekly backups are off") }
             }
             SettingRow(Icons.Restore, "Bring back a backup", sub = "Replaces everything in the app") { launch { open.launch(arrayOf(Backups.MIME, "application/octet-stream", "application/x-zip-compressed")) } }
         }
@@ -308,13 +300,13 @@ fun BackupsPage() {
                     val says = try {
                         val back = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { shell.graph.backups.restore(it) } } ?: throw BadBackup("This file could not be read")
                         shell.drafts.clear()
-                        shell.sound.play(Sound.DONE)
+                        shell.tick()
                         "${Say.things(back.items, "item")} and ${Say.things(back.goals, "goal").lowercase()} are back"
                     } catch (e: BadBackup) { e.message!! } catch (_: Exception) { "This file could not be read" }
                     shell.say(says)
                 }
             }
-            SoftPill("Keep what I have", Modifier.fillMaxWidth()) { shell.sound.tick(); sure = null }
+            SoftPill("Keep what I have", Modifier.fillMaxWidth()) { shell.tick(); sure = null }
         }
     }
 }
@@ -327,7 +319,7 @@ private fun folderName(uri: String): String = Uri.decode(uri.substringAfterLast(
 fun AboutPage() {
     val shell = LocalShell.current
     val context = LocalContext.current
-    val go = { url: String -> shell.sound.play(Sound.TAP); context.web(url) { shell.say("This phone has no browser") } }
+    val go = { url: String -> context.web(url) { shell.say("This phone has no browser") } }
     Page(gap = 18.dp) {
         BackBar("About")
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -342,7 +334,7 @@ fun AboutPage() {
             SettingRow(Icons.Scale, "Licence", "GPL-3.0") { go("$SOURCE/blob/main/LICENSE") }
         }
         Small(
-            "Made by Clinton Spino, Nova Pixel Studios.\n\nThe sounds are recordings from the Versilian Community Sample Library (CC0), arranged for this app. " +
+            "Made by ClintDoesDev, Nova Pixel Studios.\n\nThe sounds are recordings from the Versilian Community Sample Library (CC0), arranged for this app. " +
                 "The typeface is Google Sans Flex (SIL Open Font License 1.1). The icons are from Lucide (ISC).",
             Modifier.padding(horizontal = 4.dp), size = 15,
         )

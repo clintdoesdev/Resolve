@@ -57,17 +57,16 @@ import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.guide.FirstTime
 import com.novapixelstudios.resolve.guide.Guide
 import com.novapixelstudios.resolve.guide.spot
-import com.novapixelstudios.resolve.planner.Day
-import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Record
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.route
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import java.time.LocalDate
 
 /** What is still open today: what is on now, how far the day is, then what is next. */
 @Composable
@@ -113,11 +112,10 @@ fun TodayPage() {
         if (next.isNotEmpty() || (d.signed && open.isNotEmpty())) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Section(if (d.signed) "Next" else "Planned so far", Modifier.padding(horizontal = 2.dp))
-                if (d.signed && open.size > 1) Small("Rough day?", Modifier.press { shell.sound.play(Sound.TAP); shell.nav.go(Route.Rough) }.padding(vertical = 14.dp, horizontal = 4.dp))
+                if (d.signed && open.size > 1) Small("Rough day?", Modifier.press { shell.nav.go(Route.Rough) }.spill(9.dp).padding(vertical = 14.dp, horizontal = 4.dp))
             }
             next.forEach { item -> OpenRow(shell, item) }
             if (d.signed && open.isNotEmpty()) ItemRow(close, "Close the day", "One answer for each open item", end = { StateDot(Dot.OPEN) }) {
-                shell.sound.play(Sound.TAP)
                 shell.nav.go(Route.Answer(day = today.route))
             }
         }
@@ -125,7 +123,6 @@ fun TodayPage() {
             Section(if (open.isEmpty()) "How it went" else "Earlier", Modifier.padding(horizontal = 2.dp, vertical = 5.dp))
             answered.sortedBy { it.start ?: java.time.LocalTime.MAX }.forEach { item ->
                 ItemRow(item.start?.let(Say::time) ?: "–", item.title, outcome(item, proofs[item.id], moved[item.id], today), end = { StateDot(item.state.dot) }) {
-                    shell.sound.play(Sound.TAP)
                     if (item.state == State.DONE) shell.nav.go(Route.ProofOf(item.id)) else shell.say("${item.title}: ${outcome(item, null, moved[item.id], today).lowercase()}", "Undo") { shell.undo(item) }
                 }
             }
@@ -139,8 +136,8 @@ private fun Head(shell: Shell, name: String) {
     val look = LocalLook.current
     val problems = remember(shell.now) { shell.graph.health.checks(shell.settings.autoStart).count { !it.ok } }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Row(
-            Modifier.spot("you").weight(1f, fill = false).press("Settings") { shell.sound.play(Sound.TAP); shell.nav.go(Route.Settings) },
+        Box(Modifier.weight(1f)) { Row(
+            Modifier.spot("you").press("Settings") { shell.nav.go(Route.Settings) },
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(look.card2), Alignment.Center) {
@@ -150,14 +147,14 @@ private fun Head(shell: Shell, name: String) {
                 Small(Say.longDate(shell.today), lines = 1)
                 Txt(greeting(shell.now), Type.title, lines = 1)
             }
-        }
-        Box(Modifier.weight(.001f))
-        RoundButton(if (look.dark) Icons.Sun else Icons.Moon, if (look.dark) "Light theme" else "Dark theme") {
-            shell.sound.tick()
+        } }
+        // With large text the words need the room, and the theme is in Settings too.
+        if (LocalDensity.current.fontScale < 1.3f) RoundButton(if (look.dark) Icons.Sun else Icons.Moon, if (look.dark) "Light theme" else "Dark theme") {
+            shell.tick()
             shell.graph.settings.update { it.copy(theme = if (look.dark) com.novapixelstudios.resolve.data.Theme.LIGHT else com.novapixelstudios.resolve.data.Theme.DARK) }
         }
         Box(Modifier.spot("bell")) {
-            RoundButton(Icons.Bell, if (problems == 0) "Alarm check" else "Alarm check, $problems to fix") { shell.sound.play(Sound.TAP); shell.nav.go(Route.AlarmCheck()) }
+            RoundButton(Icons.Bell, if (problems == 0) "Alarm check" else "Alarm check, $problems to fix") { shell.nav.go(Route.AlarmCheck()) }
             if (problems > 0) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(11.dp).clip(CircleShape).background(look.ember))
         }
     }
@@ -170,11 +167,11 @@ private fun LeftBehind(shell: Shell, items: List<Item>) {
     val look = LocalLook.current
     val count = items.count { it.day == date }
     Row(
-        Modifier.press { shell.sound.play(Sound.TAP); shell.nav.go(Route.Answer(day = date.route)) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
+        Modifier.press { shell.nav.go(Route.Answer(day = date.route)) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Txt("${Say.things(count)} left from ${if (date == shell.today.minusDays(1)) "yesterday" else Say.weekday(date)}", Type.title, color = look.emberInk)
+            Txt("${Say.things(count)} left from ${ago(date, shell.today)}", Type.title, color = look.emberInk)
             Small("Give each one an answer first", color = look.emberInk)
         }
         Icon(Icons.ChevronRight, size = 20.dp, color = look.emberInk)
@@ -224,7 +221,7 @@ private fun NowCard(shell: Shell, item: Item) {
         else -> "Next, ${Say.time(item.start!!)}"
     }
     val go = {
-        shell.sound.play(Sound.START)
+        shell.tick()
         if (place != Rect.Zero) shell.from = Triple(place.center.x / density, place.center.y / density, place.width / density * .43f)
         shell.act { if (item.state != State.RUNNING || item.paused) shell.store.start(item.id); shell.nav.go(Route.Focus(item.id)) }
         Unit
@@ -232,7 +229,7 @@ private fun NowCard(shell: Shell, item: Item) {
     EmberBox(Modifier.spot("now"), if (running) (item.leftMs(ms).toFloat() / item.plannedMs) else 1f, go, { place = it }) {
         Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
             Column(Modifier.fillMaxWidth(.56f).heightIn(min = 76.dp), Arrangement.spacedBy(5.dp)) {
-                Txt(top, type(15, 560, figures = true), color = Color.White, lines = 1)
+                Txt(top, type(15, 560), color = Color.White, lines = 1)
                 Txt(item.title, type(25, 560, 1.08f, -.015f), color = Color.White, lines = 3)
             }
             TwoButtons((if (running) Icons.Hourglass else Icons.Play) to (if (running) "Focus" else "Start"), Icons.Check to "Done", go) { shell.finish(item) }
@@ -242,14 +239,14 @@ private fun NowCard(shell: Shell, item: Item) {
 
 @Composable
 private fun SignCard(shell: Shell, today: LocalDate) {
-    val go = { shell.sound.play(Sound.TAP); shell.nav.go(Route.Sign(today.route)) }
+    val go = { shell.nav.go(Route.Sign(today.route)) }
     EmberBox(Modifier.spot("now"), .08f, go) {
         Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
             Column(Modifier.fillMaxWidth(.56f).heightIn(min = 76.dp), Arrangement.spacedBy(5.dp)) {
                 Txt("Takes a minute", type(15, 560), color = Color.White)
                 Txt("Sign the day", type(25, 560, 1.08f, -.015f), color = Color.White)
             }
-            TwoButtons(Icons.Sliders to "Pick", Icons.ArrowRight to "Sign", { shell.sound.play(Sound.TAP); shell.nav.go(Route.Pick(today.route)) }, go)
+            TwoButtons(Icons.Sliders to "Pick", Icons.ArrowRight to "Sign", { shell.nav.go(Route.Pick(today.route)) }, go)
         }
     }
 }
@@ -287,7 +284,7 @@ private fun OpenRow(shell: Shell, item: Item) {
     var menu by remember(item.id) { mutableStateOf(false) }
     val late = Ladder.lateBy(item, shell.now)
     val sub = shell.under(item) + if (item.paused) ", paused" else if (late >= 1) ", late" else ""
-    ItemRow(item.start?.let(Say::time) ?: "–", item.title, sub, end = { StateDot(Dot.OPEN) }) { shell.sound.play(Sound.TAP); menu = true }
+    ItemRow(item.start?.let(Say::time) ?: "–", item.title, sub, end = { StateDot(Dot.OPEN) }) { menu = true }
     if (menu) ItemSheet(item) { menu = false }
 }
 
@@ -297,21 +294,20 @@ private fun OpenRow(shell: Shell, item: Item) {
 fun Shell.finish(item: Item, after: () -> Unit = {}) = act {
     val must = item.must
     store.done(item.id)
-    sound.play(if (must) Sound.DONE_MUST else Sound.DONE)
+    sound.play(Sound.DONE)
     val proof = must || (stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE
     after()
     delay(260)
     if (proof) nav.go(Route.ProofOf(item.id)) else { say("${item.title}: done", "Undo") { undo(item) }; resolvedIfOver(item.day) }
 }
 
-fun Shell.undo(item: Item) { act { store.undo(item.id); sound.tick() } }
+fun Shell.undo(item: Item) { act { store.undo(item.id); tick() } }
 
 /** When the last open thing of today has its answer, the day has its moment. */
 suspend fun Shell.resolvedIfOver(date: LocalDate) {
-    val day: Day = store.day(date).first()
-    if (day.closed && date == today) {
-        delay(500)
-        nav.go(Route.Resolved(date.route))
-    }
+    if (date != today || !store.day(date).first().closed) return
+    delay(500)
+    // Half a second is enough for an undo.
+    if (store.day(date).first().closed) nav.go(Route.Resolved(date.route))
 }
 

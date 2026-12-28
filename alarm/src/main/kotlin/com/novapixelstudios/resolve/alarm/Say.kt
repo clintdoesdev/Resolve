@@ -6,8 +6,8 @@ import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Rules
-import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.Say as Words
+import com.novapixelstudios.resolve.planner.Stage
 
 /** What alerts say. State the fact, then offer the choice: no cheering and no guilt. */
 class Say(private val now: Now) {

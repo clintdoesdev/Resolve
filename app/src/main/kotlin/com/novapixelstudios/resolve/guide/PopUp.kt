@@ -37,7 +37,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -160,7 +159,7 @@ private fun Card(tip: Tip, guide: Guide, modifier: Modifier) {
         }
         Small(tip.text, Modifier.padding(end = 6.dp), size = 15)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            if (count > 1 && !guide.last) Quiet("Skip") { guide.end() }
+            if (count > 1 && !guide.last) Quiet("Skip", Modifier.offset(x = (-12).dp)) { guide.end() }
             Box(Modifier.weight(1f))
             if (guide.at > 0) Quiet("Back") { guide.back() }
             Pill(if (guide.last) (if (count > 1) "Start my day" else "Got it") else "Next", height = 48.dp, style = type(16, 560, 1.2f)) { guide.next() }
@@ -169,6 +168,6 @@ private fun Card(tip: Tip, guide: Guide, modifier: Modifier) {
 }
 
 @Composable
-private fun Quiet(text: String, onClick: () -> Unit) = Box(Modifier.press(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
+private fun Quiet(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(modifier.press(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.Center) {
     Txt(text, type(16, 530), color = LocalLook.current.ink2)
 }

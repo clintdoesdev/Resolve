@@ -42,8 +42,6 @@ import com.novapixelstudios.resolve.design.RoundButton
 import com.novapixelstudios.resolve.design.Section
 import com.novapixelstudios.resolve.design.Small
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
-import com.novapixelstudios.resolve.design.TabTitle
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
@@ -80,8 +78,10 @@ fun InsightsPage() {
     val worst = honest.firstOrNull { abs(it.off) >= OFF }
 
     Page(tabs = true, gap = 16.dp) {
-        TabTitle("Insights") { RoundButton(Icons.Grid, "Your record", iconSize = 20.dp) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Record) } }
-        Small("${quarter.name}, ${today.dayOfYear - quarter.start.dayOfYear + 1} days", Modifier.padding(horizontal = 2.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Small("${quarter.name}, ${today.dayOfYear - quarter.start.dayOfYear + 1} days", Modifier.padding(horizontal = 2.dp))
+            RoundButton(Icons.Grid, "Your record", iconSize = 20.dp) { shell.nav.go(Route.Record) }
+        }
         when {
             worst != null -> Headline(if (worst.off > 0) "You plan ${Say.minutes(worst.planned)}." else "You plan ${Say.minutes(worst.planned)}.", "It takes ${Say.minutes(worst.real)}.")
             honest.isNotEmpty() -> Headline("What you plan", "is what it takes.")
@@ -91,7 +91,7 @@ fun InsightsPage() {
 
         if (honest.isNotEmpty()) Card(padding = PaddingValues(horizontal = 18.dp, vertical = 20.dp), gap = 18.dp) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Section("Planned and real")
+                Section("Planned and real", Modifier.weight(1f).padding(end = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(2.dp).height(14.dp).background(look.ink, CircleShape))
                     Small("planned")
@@ -123,12 +123,12 @@ fun InsightsPage() {
                 Small("Then your plan matches your real days.", size = 15, color = look.slabInk2)
             }
             Pill("Use ${Say.minutes(fit)} from now on", Modifier.fillMaxWidth(), height = 54.dp, color = Color.White, ink = Look.Light.ink) {
-                shell.act { shell.store.save(step.copy(minutes = fit)); shell.sound.play(Sound.SETTLE); shell.say("${step.title} gets ${Say.minutes(fit)} now") }
+                shell.act { shell.store.save(step.copy(minutes = fit)); shell.tick(); shell.say("${step.title} gets ${Say.minutes(fit)} now") }
             }
         }
         val monday = weekStart(today)
         if (list.any { it.day >= monday }) Row(
-            Modifier.press { shell.sound.play(Sound.TAP); shell.nav.go(Route.Week) }.fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.press { shell.nav.go(Route.Week) }.fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) { Txt("Look back at week ${weekNumber(today)}", Type.title); Small(if (settings.reviewed == monday) "Reviewed" else "Best on a Sunday, in fifteen minutes") }
@@ -144,7 +144,7 @@ private fun PlanRow(h: Honest, top: Float, hot: Boolean) {
     Column(Modifier.clearAndSetSemantics { contentDescription = "${h.title}: planned ${Say.minutes(h.planned)}, takes ${Say.minutes(h.real)}" }, Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Txt(h.title, type(16, 530, 1.25f), Modifier.weight(1f), lines = 1)
-            Txt("$sign${abs(h.off)} min", type(14, if (hot) 540 else 400, figures = true), color = if (hot) look.emberInk else look.ink2)
+            Txt("$sign${abs(h.off)} min", type(14, if (hot) 540 else 400), color = if (hot) look.emberInk else look.ink2)
         }
         Bar(h.real / top, if (hot) look.ember else look.ink2, height = 8.dp, mark = h.planned / top)
     }
@@ -166,13 +166,13 @@ fun RecordPage() {
     Page(gap = 18.dp) {
         BackBar("Record")
         Headline(
-            if (runs.now == 1) "One day in a row." else "${if (runs.now <= 12) Say.count(runs.now) else "${runs.now}"} days in a row.",
+            when (runs.now) { 0 -> "No days in a row."; 1 -> "One day in a row."; else -> "${runs.now} days in a row." },
             if (runs.best > runs.now) "Your best is ${runs.best}." else if (runs.now > 1) "That is your best." else "It starts with one.",
         )
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             for ((end, name) in listOf(DayEnd.RESOLVED to "Resolved", DayEnd.REST to "Rest", DayEnd.LEFT_OPEN to "Left open")) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DayDot(end, if (end == DayEnd.REST) 26 else 13)
+                    if (end == DayEnd.REST) Swatch(look.ink3) else DayDot(end, 13)
                     Txt("${shown.values.count { it == end }}", type(23, 560, 1f, figures = true))
                 }
                 Small(name)
@@ -180,18 +180,18 @@ fun RecordPage() {
         }
         val end = ends[chosen]
         Row(
-            Modifier.press { shell.sound.play(Sound.TAP); shell.calendarDay = chosen; shell.nav.start(Route.Calendar) }.fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(26.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.press { shell.calendarDay = chosen; shell.nav.start(Route.Calendar) }.fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(26.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Txt(Say.longDate(chosen), Type.title)
                 val done = items.count { it.state == State.DONE }
-                Small("Day ${chosen.dayOfYear}, " + (if (end == null) "before you started" else end.said) + if (items.isEmpty() || end == null) "" else ", $done of ${items.size} done", figures = true)
+                Small("Day ${chosen.dayOfYear}, " + (if (end == null) "before you started" else end.said) + if (items.isEmpty() || end == null) "" else ", $done of ${items.size} done")
             }
             DayDot(end ?: DayEnd.AHEAD, 22)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 1..Quarter.of(today).number) Chip("Q$i", i == quarter.number) { shell.sound.tick(); quarter = Quarter(today.year, i) }
+        if (Quarter.of(today).number > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 1..Quarter.of(today).number) Chip("Q$i", i == quarter.number) { shell.tick(); quarter = Quarter(today.year, i) }
         }
         Card(radius = 30.dp, padding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) { for (d in DayOfWeek.entries) Small(d.name.take(1), Modifier.weight(1f), 13, align = TextAlign.Center) }
@@ -205,7 +205,7 @@ fun RecordPage() {
                         if (d < quarter.start || d > last) { Box(Modifier.weight(1f).height(44.dp)); continue }
                         val e = ends[d] ?: DayEnd.AHEAD
                         Box(
-                            Modifier.weight(1f).press("${Say.longDate(d)}, ${if (d < today && ends[d] == null) "before you started" else e.said}", state = if (d == chosen) "Chosen" else null) { shell.sound.tick(); chosen = d }.height(44.dp)
+                            Modifier.weight(1f).press("${Say.longDate(d)}, ${if (d < today && ends[d] == null) "before you started" else e.said}", state = if (d == chosen) "Chosen" else null) { shell.tick(); chosen = d }.height(44.dp)
                                 .then(if (d == chosen) Modifier.padding(1.dp).background(look.card2, CircleShape) else Modifier),
                             Alignment.Center,
                         ) { DayDot(e, 28) }
@@ -216,7 +216,7 @@ fun RecordPage() {
         }
         if (shown.values.any { it == DayEnd.LEFT_OPEN }) {
             val open = shown.filterValues { it == DayEnd.LEFT_OPEN }.keys.max()
-            SoftPill("Answer what ${Say.shortDate(open)} left open", Modifier.fillMaxWidth()) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Answer(day = open.route)) }
+            SoftPill("Answer what ${Say.shortDate(open)} left open", Modifier.fillMaxWidth()) { shell.nav.go(Route.Answer(day = open.route)) }
         }
         if (quarter.end < today) ShareQuarter(shell, quarter)
     }

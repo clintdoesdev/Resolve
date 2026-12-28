@@ -76,10 +76,10 @@ fun GoalPage(id: Long) {
     val slipping = active && pace.state == PaceState.SLIPPING
 
     Page(gap = 16.dp, foot = if (!active) null else ({
-        if (slipping) Pill("See the three ways out", Modifier.fillMaxWidth()) { shell.sound.play(Sound.TAP); shell.nav.go(Route.Review(id)) }
-        else Pill("Add a step", Modifier.fillMaxWidth()) { shell.sound.play(Sound.TAP); shell.nav.go(Route.StepForm(target = id)) }
+        if (slipping) Pill("See the three ways out", Modifier.fillMaxWidth()) { shell.nav.go(Route.Review(id)) }
+        else Pill("Add a step", Modifier.fillMaxWidth()) { shell.nav.go(Route.StepForm(target = id)) }
     })) {
-        BackBar(aim.goal.title) { RoundButton(Icons.Ellipsis, "More") { shell.sound.play(Sound.TAP); menu = true } }
+        BackBar(aim.goal.title) { RoundButton(Icons.Ellipsis, "More") { menu = true } }
         Headline(aim.target.title, "by ${Say.date(aim.target.end)}")
         Quarters(shell, aim)
         Row {
@@ -104,21 +104,21 @@ fun GoalPage(id: Long) {
             if (steps.isEmpty()) Small("No steps yet. A step is the thing you repeat, like a run or an hour of writing.", Modifier.padding(4.dp), size = 15)
             steps.forEach { step ->
                 Row(
-                    Modifier.press { shell.sound.play(Sound.TAP); shell.nav.go(Route.StepForm(id, step.id)) }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                    Modifier.press { shell.nav.go(Route.StepForm(id, step.id)) }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                 ) {
                     if (step.counts == Counts.WHEN_FINISHED) Box(Modifier.press(if (step.finished) "Finished" else "Mark as finished") {
-                        shell.act { shell.store.finish(step.id, !step.finished); if (step.finished) shell.sound.tick() else shell.sound.play(Sound.DONE) }
+                        shell.act { shell.store.finish(step.id, !step.finished); if (step.finished) shell.tick() else shell.sound.play(Sound.DONE) }
                     }) { StateDot(if (step.finished) Dot.DONE else Dot.OPEN) } else Icon(Icons.Repeat, size = 20.dp, color = look.ink2, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
                     Column(Modifier.weight(1f)) {
                         Txt(step.title, Type.title, color = if (step.finished) look.ink2 else look.ink, lines = 2)
-                        Small(listOfNotNull(if (step.days.isEmpty()) null else daysSaid(step.days).replaceFirstChar { it.uppercase() }, step.start?.let { "at ${Say.time(it)}" }, Say.minutes(step.minutes)).joinToString(", "), figures = true)
+                        Small(listOfNotNull(if (step.days.isEmpty()) null else daysSaid(step.days), step.start?.let { "at ${Say.time(it)}" }, Say.minutes(step.minutes)).joinToString(", ").replaceFirstChar { it.uppercase() })
                     }
-                    (step.finishedOn ?: step.due)?.let { Small(Say.shortDate(it), figures = true) }
+                    (step.finishedOn ?: step.due)?.let { Small(Say.shortDate(it)) }
                 }
             }
         }
-        if (slipping) SoftPill("Add a step", Modifier.fillMaxWidth(), Icons.Plus) { shell.sound.play(Sound.TAP); shell.nav.go(Route.StepForm(target = id)) }
+        if (slipping) SoftPill("Add a step", Modifier.fillMaxWidth(), Icons.Plus) { shell.nav.go(Route.StepForm(target = id)) }
     }
     if (menu) MenuSheet(shell, aim) { menu = false }
 }
@@ -136,7 +136,6 @@ private fun Quarters(shell: Shell, aim: Aim) {
             val says = there?.let { "${Say.number(it.done)}/${Say.number(it.target.amount)}" } ?: if (over) "–" else "Add"
             Column(
                 Modifier.weight(1f).press("Q$i, ${if (there == null) (if (over) "no target" else "add a target") else says}", enabled = !on && (there != null || !over)) {
-                    shell.sound.play(Sound.TAP)
                     if (there != null) shell.nav.swap(Route.GoalPage(there.target.id)) else shell.nav.go(Route.GoalForm(goal = aim.goal.id, quarter = i))
                 }.heightIn(min = 62.dp).surface(RoundedCornerShape(22.dp), if (on) look.solid else look.card, shade = !on).padding(vertical = 10.dp),
                 Arrangement.Center, Alignment.CenterHorizontally,
@@ -154,16 +153,16 @@ private fun MenuSheet(shell: Shell, aim: Aim, onClose: () -> Unit) = Sheet(onClo
     var sure by remember { mutableStateOf(false) }
     if (aim.target.state == TargetState.ACTIVE) SoftPill("Count one more", Modifier.fillMaxWidth(), Icons.Plus) {
         onClose()
-        shell.act { shell.store.addGain(aim.target.id, 1.0); shell.sound.play(Sound.DONE); shell.say("${Say.number(aim.done + 1)} of ${Say.number(aim.target.amount)} ${aim.target.unit}") }
+        shell.act { shell.store.addGain(aim.target.id, 1.0); shell.tick(); shell.say("${Say.number(aim.done + 1)} of ${Say.number(aim.target.amount)} ${aim.target.unit}") }
     }
-    SoftPill("See its pace", Modifier.fillMaxWidth(), Icons.Bars) { onClose(); shell.sound.play(Sound.TAP); shell.nav.go(Route.Review(aim.target.id)) }
-    SoftPill("Change the goal", Modifier.fillMaxWidth(), Icons.Pencil) { onClose(); shell.sound.play(Sound.TAP); shell.nav.go(Route.GoalForm(aim.target.id)) }
-    if (!sure) SoftPill("Delete the goal", Modifier.fillMaxWidth(), Icons.Trash) { shell.sound.tick(); sure = true }
+    SoftPill("See its pace", Modifier.fillMaxWidth(), Icons.Bars) { onClose(); shell.nav.go(Route.Review(aim.target.id)) }
+    SoftPill("Change the goal", Modifier.fillMaxWidth(), Icons.Pencil) { onClose(); shell.nav.go(Route.GoalForm(aim.target.id)) }
+    if (!sure) SoftPill("Delete the goal", Modifier.fillMaxWidth(), Icons.Trash) { shell.tick(); sure = true }
     else {
         Small("This deletes the goal, its targets and its steps. Days that are over keep what you did.", size = 15)
         Pill("Delete “${aim.goal.title}”", Modifier.fillMaxWidth(), color = look.emberWash, ink = look.emberInk) {
             onClose()
-            shell.act { shell.nav.back(); shell.store.deleteGoal(aim.goal.id); shell.sound.play(Sound.DROPPED); shell.say("The goal is gone") }
+            shell.act { shell.nav.back(); shell.store.deleteGoal(aim.goal.id); shell.tick(); shell.say("The goal is gone") }
         }
     }
 }
@@ -182,7 +181,7 @@ private fun Node(name: String, title: String, sub: String, on: Boolean = false, 
             Modifier.weight(1f).padding(bottom = 8.dp).then(if (on) Modifier.clip(RoundedCornerShape(24.dp)).background(EmberCardBrush) else Modifier.surface(RoundedCornerShape(24.dp))).padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
             Txt(title, Type.title, color = if (on) Color.White else look.ink, lines = 2)
-            Small(sub, color = if (on) Color.White.copy(alpha = .92f) else look.ink2, figures = true, lines = 3)
+            Small(sub, color = if (on) Color.White.copy(alpha = .92f) else look.ink2, lines = 3)
         }
     }
 }

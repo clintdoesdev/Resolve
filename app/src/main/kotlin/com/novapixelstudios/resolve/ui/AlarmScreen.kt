@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Graph
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.design.Backdrop
+import com.novapixelstudios.resolve.design.Feeling
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.LensBox
 import com.novapixelstudios.resolve.design.LensDriver
@@ -96,7 +97,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
 
     fun begin(id: Long) {
         started = true
-        graph.sound.play(Sound.START)
+        graph.haptics.play(Feeling.TICK)
         glass.timer(glass.height * .455f, 1f)
         glass.pullDone()
         scope.launch { alarms.start(id)?.let { item = it } }
@@ -107,7 +108,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
         if (!graph.unlocked) return onOpen(Route.Focus(id))
         done = true
         glass.finish()
-        graph.sound.play(if (item?.must == true) Sound.DONE_MUST else Sound.DONE)
+        graph.sound.play(Sound.DONE)
         scope.launch { alarms.done(id); delay(1700); onClose() }
     }
 
@@ -118,24 +119,24 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
                 Backdrop(if (started) Mood.FOCUS else Mood.ALARM)
                 Box(Modifier.fillMaxSize().pullFade(glass)) {
                     if (started) FocusBody(
-                        item, line, graph.settings.now.sound, onBack = null,
-                        onSound = { graph.settings.update { it.copy(sound = !it.sound) } },
-                        onPause = { graph.sound.tick(); item?.let { i -> glass.pause(!i.paused); scope.launch { alarms.pause(i.id, !i.paused) } } },
-                        onMore = { graph.sound.tick(); item?.let { i -> scope.launch { alarms.more(i.id) } } },
+                        item, line, onBack = null,
+                        onMove = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } },
+                        onPause = { graph.haptics.play(Feeling.TICK); item?.let { i -> glass.pause(!i.paused); scope.launch { alarms.pause(i.id, !i.paused) } } },
+                        onMore = { graph.haptics.play(Feeling.TICK); item?.let { i -> scope.launch { alarms.more(i.id) } } },
                         onDone = { item?.let { finish(it.id) } },
-                    ) else Calling(ring, item, line, now, ringing != null, onSilence = { graph.sound.tick(); alarms.silence() }, onAnswer = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } })
+                    ) else Calling(ring, item, line, now, ringing != null, onSilence = { graph.haptics.play(Feeling.TICK); alarms.silence() }, onAnswer = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } })
                 }
             }
             if (started) FocusClock(item, glass, done)
             else Dome(
                 when (ring.stage) { Stage.WAKE -> "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
-                glass, graph.sound, graph.haptics, strong = true,
+                glass, graph.haptics, strong = true,
             ) {
                 val id = ring.itemId
                 when {
                     id != null -> begin(id)
                     ring.stage == Stage.WAKE -> { alarms.silence(); onOpen(Route.Sign(now.toLocalDate().route)) }
-                    else -> { graph.sound.play(Sound.LIFT); alarms.silence(); alarms.notices.clearTest(); onClose() }
+                    else -> { graph.haptics.play(Feeling.TICK); alarms.silence(); alarms.notices.clearTest(); onClose() }
                 }
             }
         }

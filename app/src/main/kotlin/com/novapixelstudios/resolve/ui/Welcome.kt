@@ -41,7 +41,6 @@ import com.novapixelstudios.resolve.design.Label
 import com.novapixelstudios.resolve.design.LocalCalm
 import com.novapixelstudios.resolve.design.Pill
 import com.novapixelstudios.resolve.design.SoftPill
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.Say
@@ -91,9 +90,8 @@ fun WelcomePage() {
             Arrangement.spacedBy(10.dp),
         ) {
             val ready = hello == Hello.LANDED
-            Pill("Set up my day", Modifier.fillMaxWidth(), enabled = ready) { shell.sound.play(Sound.TAP); shell.nav.go(Route.SetUp) }
+            Pill("Set up my day", Modifier.fillMaxWidth(), enabled = ready) { shell.nav.go(Route.SetUp) }
             SoftPill("Look around", Modifier.fillMaxWidth(), height = 54.dp, enabled = ready) {
-                shell.sound.play(Sound.TAP)
                 shell.set { it.copy(welcomed = true) }
                 shell.nav.start(Route.Today)
                 shell.guide.tour()
@@ -106,7 +104,7 @@ fun WelcomePage() {
 fun WelcomeOnTop() {
     val shell = LocalShell.current
     if (shell.hello != Hello.WAITS) return
-    Dome("Swipe up to start", shell.glass, shell.sound, shell.haptics, onTap = { shell.say("Pull it up") }) { shell.sound.play(Sound.LIFT); shell.meet() }
+    Dome("Swipe up to start", shell.glass, shell.haptics, onTap = { shell.say("Pull it up") }) { shell.tick(); shell.meet() }
 }
 
 /** The lens glides over the name, lands above it, and everything a day can hold floats out. */
@@ -119,7 +117,6 @@ fun Shell.meet(again: Boolean = false) = later {
     if (!again) {
         glass.read(y)
         delay(1350)
-        sound.play(Sound.SETTLE)
         glass.settle(glass.width / 2, y - 80, 42f)
         delay(230)
         hello = Hello.LANDED
@@ -144,8 +141,7 @@ fun SetUpPage() {
     var name by remember { mutableStateOf(shell.settings.name) }
     var sheet by remember { mutableStateOf<String?>(null) }
     Page(gap = 18.dp, foot = {
-        Pill("Next", Modifier.fillMaxWidth(), Icons.ArrowRight) {
-            shell.sound.play(Sound.TAP)
+        Pill("Next", Modifier.fillMaxWidth()) {
             shell.set { it.copy(name = name.trim(), welcomed = true) }
             shell.nav.swap(Route.AlarmCheck(first = true))
         }
@@ -158,9 +154,9 @@ fun SetUpPage() {
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Your hours")
-            Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { shell.sound.play(Sound.TAP); sheet = "wake" }
-            Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { shell.sound.play(Sound.TAP); sheet = "close" }
-            Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { shell.sound.play(Sound.TAP); sheet = "sleep" }
+            Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { sheet = "wake" }
+            Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { sheet = "close" }
+            Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { sheet = "sleep" }
         }
         FreeHours(s.freeMinutes) { m -> shell.haptics.play(com.novapixelstudios.resolve.design.Feeling.TICK); shell.graph.settings.update { it.copy(freeMinutes = m) } }
     }

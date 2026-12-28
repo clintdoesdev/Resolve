@@ -27,12 +27,13 @@ import com.novapixelstudios.resolve.planner.Record
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.route
+import com.novapixelstudios.resolve.ui.minutesLeft
 import com.novapixelstudios.resolve.ui.nextUp
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.WeekFields
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** What the widgets know about today, read in one go. */
 class Glimpse(
@@ -123,7 +124,7 @@ object Widgets {
                 setTextViewText(
                     R.id.status,
                     when {
-                        item.paused -> "Paused, ${Say.minutes(((left + 59_999) / 60_000).toInt())} left"
+                        item.paused -> "Paused, ${Say.minutes(minutesLeft(item, g.ms))} left"
                         running -> "Time is up"
                         item.start == null -> "Any time, ${Say.minutes(item.minutes)}"
                         late >= 1 -> "Since ${Say.time(item.start!!)}"

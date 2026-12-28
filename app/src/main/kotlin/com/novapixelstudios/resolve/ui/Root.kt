@@ -13,6 +13,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +58,6 @@ import com.novapixelstudios.resolve.design.Mood
 import com.novapixelstudios.resolve.design.NavBar
 import com.novapixelstudios.resolve.design.NoticeHost
 import com.novapixelstudios.resolve.design.ResolveTheme
-import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Tab
 import com.novapixelstudios.resolve.guide.PopUps
 import com.novapixelstudios.resolve.guide.spot
@@ -92,7 +91,7 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
     LaunchedEffect(Unit) { graph.store.aims().collect { shell.aims = it; onReady() } }
     Clock(shell)
 
-    CompositionLocalProvider(LocalShell provides shell) {
+    CompositionLocalProvider(LocalShell provides shell, LocalClock provides graph.now) {
         BoxWithConstraints(Modifier.fillMaxSize().background(LocalLook.current.bg)) {
             val bottom = bottomInset()
             glass.resize(maxWidth.value, maxHeight.value, bottom.value)
@@ -252,12 +251,11 @@ private fun Bottom(shell: Shell, modifier: Modifier) {
             tabAt = { Modifier.spot("tab-${Tabs[it].name}") }, addAt = Modifier.spot("add"),
             onTab = {
                 if (it != tab) {
-                    shell.sound.tick()
+                    shell.tick()
                     nav.go(Route.tabs[it])
                 }
             },
             onAdd = {
-                shell.sound.play(Sound.TAP)
                 nav.go(Route.Add(day = shell.today.route))
             },
         )

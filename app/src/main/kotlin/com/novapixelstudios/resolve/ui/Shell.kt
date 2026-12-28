@@ -14,6 +14,7 @@ import com.novapixelstudios.resolve.Nav
 import com.novapixelstudios.resolve.data.Aim
 import com.novapixelstudios.resolve.data.Settings
 import com.novapixelstudios.resolve.data.Store
+import com.novapixelstudios.resolve.design.Feeling
 import com.novapixelstudios.resolve.design.Haptics
 import com.novapixelstudios.resolve.design.LensDriver
 import com.novapixelstudios.resolve.design.Notice
@@ -22,11 +23,11 @@ import com.novapixelstudios.resolve.guide.Guide
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.RuleBroken
 import com.novapixelstudios.resolve.planner.Step
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 /** What every page can reach: the data, the glass, the sounds, the way around, and a place to say something short. */
 @Stable
@@ -70,6 +71,9 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
 
     /** Where the timer's glass should come from, when it grows out of something on the page before. */
     internal var from: Triple<Float, Float, Float>? = null
+
+    /** What a choice or a step of a slider feels like. Nothing on a page makes a sound for being touched. */
+    fun tick() = haptics.play(Feeling.TICK)
 
     fun say(text: String, action: String? = null, onAction: () -> Unit = {}) { notice = Notice(text, action, onAction) }
 

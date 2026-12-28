@@ -18,11 +18,11 @@ import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
-import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.serialization.Serializable
 
 // The tables. Each row uses plain columns, so the same class can be written to the backup file as it is.
 // Dates are days since 1970, times are minutes since midnight, and weekdays are bits with Monday first.
