@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -77,8 +79,9 @@ class AppTest {
         }
     }
 
+    private fun words() = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().map { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } }
     private fun count(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().size
-    private fun sees(text: String) = soon { assertTrue(count(text) > 0, "“$text” is not on the screen") }
+    private fun sees(text: String) = soon { assertTrue(count(text) > 0, "“$text” is not on the screen. This is: ${words()}") }
     private fun missing(text: String) = soon { assertEquals(0, count(text), "“$text” is on the screen") }
 
     /** Presses by what it says. The gesture is the one a screen reader uses, so every button has to work for that too. */

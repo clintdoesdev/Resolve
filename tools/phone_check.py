@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Uses the app on a real phone or an emulator the way a person does, and keeps a picture of every step.
 
-    python3 tools/phone_check.py app-preview.apk --out pictures
+    python3 tools/phone_check.py resolve-preview.apk --out pictures
 
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
-the screen off, the full alarm over the lock screen, and a restart. It fails when something is missing or crashes.
-The preview app is separate from the real one, so nothing of yours is touched.
+the screen off, the timer, the full alarm over the lock screen, and a restart. It fails when something is missing or
+crashes. The preview app is separate from the real one, so nothing of yours is touched.
 """
 import argparse
 import datetime as dt
@@ -24,19 +24,37 @@ class Failed(Exception):
     pass
 
 
-def adb(*args, timeout=90, binary=False):
-    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
-    return done.stdout if binary else done.stdout.decode("utf-8", "replace")
+def adb(*args, timeout=60, binary=False):
+    try:
+        done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise Failed(f"The phone stopped answering: adb {' '.join(args)[:120]}") from None
+    return done.stdout if binary else (done.stdout + done.stderr).decode("utf-8", "replace")
 
 
 def sh(command, **how):
     return adb("shell", command, **how)
 
 
+def started():
+    """Waits until the phone is up, unlocked for apps, and has calmed down a little."""
+    adb("wait-for-device", timeout=300)
+    for _ in range(150):
+        if sh("getprop sys.boot_completed").strip() == "1" and "package:" in sh("pm path android") and "RUNNING_UNLOCKED" in sh("dumpsys user"):
+            break
+        time.sleep(2)
+    time.sleep(15)
+
+
 class Phone:
-    def __init__(self, out):
+    def __init__(self, out, size=None):
         self.out = pathlib.Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
+        if size:
+            wide, high, dots = size.split("x")
+            sh(f"wm size {wide}x{high}")
+            sh(f"wm density {dots}")
+            time.sleep(4)
         size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
         self.w, self.h = int(size[0]), int(size[1])
         self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
@@ -62,26 +80,37 @@ class Phone:
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
             if x2 > x1 and y2 > y1:
                 found.append((node.get("text") or "", node.get("content-desc") or "", (x1, y1, x2, y2)))
+        # An emulator without a graphics card is slow, and Android then asks whether to close something.
+        if any("isn't responding" in n[0] for n in found):
+            print("   Android said:", next(n[0] for n in found if "isn't responding" in n[0]))
+            for text, _, (x1, y1, x2, y2) in found:
+                if text == "Wait":
+                    self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
+            return []
         return found
 
     def look(self, words, last=False):
-        hits = [n for n in self.nodes() if n[0] == words or n[1] == words] or [n for n in self.nodes() if words in n[0] or words in n[1]]
+        """Finds something by exactly these words, or else by words that hold them."""
+        nodes = self.nodes()
+        hits = [n for n in nodes if words in n[:2]] or [n for n in nodes if words in n[0] or words in n[1]]
         return hits[-1 if last else 0] if hits else None
 
-    def see(self, words, wait=15):
+    def see(self, words, wait=30, last=False):
         end = time.time() + wait
         while time.time() < end:
-            hit = self.look(words)
+            hit = self.look(words, last)
             if hit:
                 return hit
             time.sleep(0.5)
         raise Failed(f"“{words}” never showed up. On the screen: {[n[0] or n[1] for n in self.nodes() if n[0] or n[1]][:25]}")
 
-    def any_of(self, *words, wait=15):
+    def any_of(self, *words, wait=30):
+        """The first of these that is on the screen."""
         end = time.time() + wait
         while time.time() < end:
+            there = [t for n in self.nodes() for t in n[:2]]
             for w in words:
-                if self.look(w):
+                if any(w in t for t in there):
                     return w
             time.sleep(0.5)
         raise Failed(f"None of {words} showed up")
@@ -91,9 +120,8 @@ class Phone:
     def tap_at(self, x, y):
         sh(f"input tap {int(x)} {int(y)}")
 
-    def tap(self, words, wait=15, last=False):
-        self.see(words, wait)
-        x1, y1, x2, y2 = self.look(words, last)[2]
+    def tap(self, words, wait=30, last=False):
+        x1, y1, x2, y2 = self.see(words, wait, last)[2]
         self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
         time.sleep(0.8)
 
@@ -135,15 +163,20 @@ def check(phone, apk, restart):
 
     step("install")
     adb("uninstall", APP)
-    said = adb("install", "-r", "-g", apk, timeout=240)
-    if "Success" not in said:
+    for _ in range(3):
+        said = adb("install", "-r", "-g", apk, timeout=300)
+        if "Success" in said:
+            break
+        print("  ", said.strip())
+        time.sleep(20)
+    else:
         raise Failed(f"The app was not installed: {said}")
     adb("logcat", "-b", "crash", "-c")
     phone.unlock()
 
     step("first start")
     print("  ", " ".join(l.strip() for l in sh(f"am start -W -n {MAIN}").splitlines() if "Time" in l))
-    phone.see("Swipe up to start", wait=30)
+    phone.see("Swipe up to start", wait=60)
     phone.shot("welcome")
     phone.pull()
     time.sleep(0.8)
@@ -175,7 +208,7 @@ def check(phone, apk, restart):
     phone.shot("today-empty")
 
     step("add an item by typing a line")
-    due = (phone.clock() + dt.timedelta(minutes=3)).replace(second=0)
+    due = (phone.clock() + dt.timedelta(minutes=4)).replace(second=0)
     phone.tap("Add something")
     time.sleep(1.5)
     phone.type(f"Call landlord today {due:%H:%M} 15 min")
@@ -186,13 +219,15 @@ def check(phone, apk, restart):
 
     step("sign the day")
     phone.tap("Sign", last=True)
+    phone.see("Pull the glass up to sign")
+    phone.shot("tip-sign")
+    phone.tap("Got it")
     phone.see("One thing today")
-    phone.tap("Got it", wait=8)
     phone.shot("sign-the-day")
     phone.pull()
     time.sleep(0.9)
     phone.shot("signing")
-    phone.see("One thing left", wait=20)
+    phone.see("One thing left")
     time.sleep(1.5)
     if phone.look("Got it"):
         phone.shot("tip-ring")
@@ -217,13 +252,13 @@ def check(phone, apk, restart):
         phone.shot("tip-call")
         phone.tap("Got it")
     phone.tap("Start")
-    phone.see("left", wait=20)
+    phone.see("left")
     time.sleep(1.5)
     if phone.look("Got it"):
         phone.tap("Got it")
     phone.shot("timer")
     phone.tap("Done")
-    phone.see("Resolved", wait=20)
+    phone.see("Resolved")
     time.sleep(2.5)
     phone.shot("resolved")
     phone.key(4)
@@ -252,7 +287,7 @@ def check(phone, apk, restart):
     step("the alarm log")
     sh(f"am start -W -n {MAIN}")
     phone.tap("Alarm log")
-    phone.see("all within a minute", wait=20)
+    phone.see("all within a minute")
     phone.shot("alarm-log")
     late = [n[0] for n in phone.nodes() if "late" in n[0].lower() or n[0] == "On time"]
     print("   how late the alarms were:", late)
@@ -277,12 +312,7 @@ def check(phone, apk, restart):
             phone.tap("Add to today")
         adb("reboot")
         time.sleep(20)
-        adb("wait-for-device", timeout=240)
-        for _ in range(120):
-            if sh("getprop sys.boot_completed").strip() == "1":
-                break
-            time.sleep(2)
-        time.sleep(25)
+        started()
         if APP not in sh("dumpsys alarm"):
             raise Failed("The alarms were not set again after a restart")
         print("   the alarms are set again")
@@ -292,20 +322,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("apk")
     parser.add_argument("--out", default="pictures")
+    parser.add_argument("--size", help="use the phone at another size, such as 720x1600x280 (the last is the density)")
     parser.add_argument("--no-restart", action="store_true")
     options = parser.parse_args()
-    phone = Phone(options.out)
-    print(f"{sh('getprop ro.product.model').strip()}, Android {sh('getprop ro.build.version.release').strip()}, {phone.w}x{phone.h}")
+    started()
+    phone = Phone(options.out, options.size)
+    print(f"{sh('getprop ro.product.model').strip()}, Android {sh('getprop ro.build.version.release').strip()}, {phone.w}x{phone.h}, {phone.clock():%H:%M} there")
+    if not 7 <= phone.clock().hour < 20:
+        sys.exit("RESOLVE is quiet at night, so its calls can only be checked between 07:00 and 20:00.")
     problem = None
     try:
         check(phone, options.apk, not options.no_restart)
     except Failed as failed:
         problem = str(failed)
-        phone.shot("where-it-stopped")
-    crash = phone.crashed()
-    (phone.out / "log.txt").write_text(adb("logcat", "-d", "-t", "4000", timeout=120))
-    if crash:
-        problem = f"The app crashed.\n{crash[:4000]}"
+    try:
+        if problem:
+            phone.shot("where-it-stopped")
+        crash = phone.crashed()
+        (phone.out / "log.txt").write_text(adb("logcat", "-d", "-t", "6000", timeout=120))
+        if crash:
+            problem = f"The app crashed.\n{crash[:4000]}\n{problem or ''}"
+    except Failed as failed:
+        problem = f"{problem}\n{failed}"
     if problem:
         sys.exit(f"FAILED: {problem}")
     print("Everything worked.")

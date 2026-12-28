@@ -14,4 +14,7 @@ dependencies {
     api(libs.compose.foundation)
     api(libs.compose.animation)
     implementation(libs.core.ktx)
+
+    testImplementation(libs.junit)
+    testImplementation(kotlin("test-junit"))
 }

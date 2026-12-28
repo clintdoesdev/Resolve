@@ -85,7 +85,8 @@ fun isDark(graph: Graph): Boolean {
 fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item>) -> Unit = {}) = ResolveTheme(isDark(graph)) {
     val scope = rememberCoroutineScope()
     val calm = LocalCalm.current
-    val glass = remember { LensDriver(calm) }
+    val settings by graph.settings.flow.live(graph.settings.now)
+    val glass = remember { LensDriver(calm, onSlow = graph::plainGlass) }
     val shell = remember { Shell(graph, nav, glass, scope) }
 
     shell.copyMusts = copyMusts
@@ -98,7 +99,7 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
             val bottom = bottomInset()
             glass.resize(maxWidth.value, maxHeight.value, bottom.value)
             Place(shell)
-            LensBox(glass.lens, Modifier.fillMaxSize()) {
+            LensBox(glass.lens, Modifier.fillMaxSize(), plain = settings.plainGlass == true) {
                 Backdrop(moodOf(nav.top))
                 Box(Modifier.fillMaxSize().pullFade(glass)) { Pages(shell) }
                 MarbleLayer(glass)

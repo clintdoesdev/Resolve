@@ -47,9 +47,11 @@ enum class Pull { LET_GO, FELL_BACK, TAPPED }
  *
  * The lens itself sits on springs, so it can be grabbed at any moment and never jumps. Its light is eased. Only a closing
  * ring runs on a fixed time, because it has to land together with a sound. The loop sleeps when nothing moves.
+ *
+ * [onSlow] is called once when the phone can not keep up, so the screen can switch to the glass that costs less.
  */
 @Stable
-class LensDriver(private val calm: Boolean = false) {
+class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Unit = {}) {
     val lens = Lens()
     val marbles = Marbles(calm)
 
@@ -74,6 +76,7 @@ class LensDriver(private val calm: Boolean = false) {
     private var held = false
     private var lit = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private var pace: Pace? = Pace()
 
     private class Ring(val seconds: Float, val from: Float, val to: Float) { var t = 0f }
 
@@ -99,6 +102,10 @@ class LensDriver(private val calm: Boolean = false) {
             if (!busy) wake.receive()
             var last = withFrameNanos { it }
             while (busy) withFrameNanos { now ->
+                if (lens.visible && pace?.tooSlow(now - last) == true) {
+                    pace = null
+                    onSlow()
+                }
                 val dt = min(.04f, (now - last) / 1e9f)
                 last = now
                 step(dt)

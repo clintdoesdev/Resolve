@@ -94,11 +94,17 @@ class Lens {
     }
 }
 
-/** A screen with the glass over it. It bends whatever [content] draws. Below Android 13 the glass is drawn without the bend. */
+/** The glass that bends needs a shader over the whole screen, and Android has those since version 13. */
+val canBend: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+/**
+ * A screen with the glass over it. It bends whatever [content] draws. Before Android 13, and with [plain], the glass is
+ * drawn without the bend.
+ */
 @Composable
-fun LensBox(lens: Lens, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun LensBox(lens: Lens, modifier: Modifier = Modifier, plain: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val dark = LocalLook.current.dark
-    val glass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val glass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !plain) {
         Modifier.glass(lens, dark)
     } else {
         Modifier.drawWithContent {

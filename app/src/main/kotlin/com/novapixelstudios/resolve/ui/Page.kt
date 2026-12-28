@@ -81,7 +81,9 @@ fun Page(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, .26f to look.bg.copy(alpha = .9f), .5f to look.bg))
                 .onSizeChanged { footHeight = with(density) { it.height.toDp() } }
-                .widthIn(max = 560.dp).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp + bottom),
+                // Not from bottomInset(): with a keyboard open, the system's own bar is under the keyboard and takes no room.
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .widthIn(max = 560.dp).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 20.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally, foot,
         )
     }

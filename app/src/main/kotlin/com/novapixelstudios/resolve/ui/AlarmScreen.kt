@@ -73,7 +73,8 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     val look = LocalLook.current
     val scope = rememberCoroutineScope()
     val alarms = graph.alarms
-    val glass = remember { LensDriver(calm) }
+    val glass = remember { LensDriver(calm, onSlow = graph::plainGlass) }
+    val settings by graph.settings.flow.live(graph.settings.now)
     val saved = remember(ring) { alarms.saved() }
     var item by remember(ring.itemId) { mutableStateOf(saved.plan.items.firstOrNull { it.id == ring.itemId }) }
     val line = saved.lines[ring.itemId]
@@ -116,7 +117,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     CompositionLocalProvider(LocalClock provides graph.now) {
         BoxWithConstraints(Modifier.fillMaxSize().background(look.bg)) {
             glass.resize(maxWidth.value, maxHeight.value, bottomInset().value)
-            LensBox(glass.lens, Modifier.fillMaxSize()) {
+            LensBox(glass.lens, Modifier.fillMaxSize(), plain = settings.plainGlass == true) {
                 Backdrop(if (started) Mood.FOCUS else Mood.ALARM)
                 Box(Modifier.fillMaxSize().pullFade(glass)) {
                     if (started) FocusBody(

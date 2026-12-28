@@ -26,6 +26,8 @@ data class Settings(
     val clockBackup: Boolean = false,
     /** A plain 520 Hz tone in place of the piano, for heavy sleepers. */
     val plainAlarm: Boolean = false,
+    /** The glass without the bend, for phones that are too slow for it. Until someone chooses, the app finds out by itself. */
+    val plainGlass: Boolean? = null,
     /** The folder for weekly backups, as Android hands it out. */
     val backupFolder: String? = null,
     val lastBackup: Long = 0,
@@ -49,6 +51,8 @@ class SettingsStore(context: Context) {
     val flow: StateFlow<Settings> = state
     val now: Settings get() = state.value
 
+    /** One change at a time: the weekly backup works in the background, and must not undo what someone just switched. */
+    @Synchronized
     fun update(change: (Settings) -> Settings) {
         val next = change(state.value)
         write(next)
@@ -72,6 +76,7 @@ class SettingsStore(context: Context) {
             wakeAlarm = prefs.getBoolean("wakeAlarm", base.wakeAlarm),
             clockBackup = prefs.getBoolean("clockBackup", base.clockBackup),
             plainAlarm = prefs.getBoolean("plainAlarm", base.plainAlarm),
+            plainGlass = if (prefs.contains("plainGlass")) prefs.getBoolean("plainGlass", false) else null,
             backupFolder = prefs.getString("backupFolder", null),
             lastBackup = prefs.getLong("lastBackup", 0),
             welcomed = prefs.getBoolean("welcomed", false),
@@ -94,6 +99,7 @@ class SettingsStore(context: Context) {
         putBoolean("wakeAlarm", s.wakeAlarm)
         putBoolean("clockBackup", s.clockBackup)
         putBoolean("plainAlarm", s.plainAlarm)
+        s.plainGlass?.let { putBoolean("plainGlass", it) } ?: remove("plainGlass")
         putString("backupFolder", s.backupFolder)
         putLong("lastBackup", s.lastBackup)
         putBoolean("welcomed", s.welcomed)

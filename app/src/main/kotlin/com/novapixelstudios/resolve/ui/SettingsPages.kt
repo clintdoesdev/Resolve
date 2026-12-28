@@ -63,6 +63,7 @@ import com.novapixelstudios.resolve.design.SoftPill
 import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.design.Switch
 import com.novapixelstudios.resolve.design.Txt
+import com.novapixelstudios.resolve.design.canBend
 import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
 import com.novapixelstudios.resolve.design.type
@@ -118,6 +119,10 @@ fun SettingsPage() {
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
             SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
+            if (canBend) SettingRow(Icons.Drop, "Simple glass", sub = "Easier for a slow phone. The glass stops bending what is under it", end = { Switch(s.plainGlass == true) }) {
+                shell.tick()
+                shell.graph.settings.update { it.copy(plainGlass = it.plainGlass != true) }
+            }
         }
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Save, "Backup", if (s.backupFolder != null) "Every week" else if (s.lastBackup > 0) Say.shortDate(shell.graph.now.localAt(s.lastBackup).toLocalDate()) else "Off") { go(Route.BackupPage) }

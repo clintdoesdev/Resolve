@@ -41,5 +41,8 @@ class Graph(
     val haptics: Haptics by lazy { Haptics(context) { settings.now.vibrate } }
     val sound: SoundKit by lazy { SoundKit(context, haptics) { settings.now.sound } }
 
+    /** This phone can not keep up with the glass that bends. What someone chose by hand stays. */
+    fun plainGlass() { if (settings.now.plainGlass == null) settings.update { it.copy(plainGlass = true) } }
+
     val unlocked: Boolean get() = context.getSystemService(UserManager::class.java).isUserUnlocked
 }
