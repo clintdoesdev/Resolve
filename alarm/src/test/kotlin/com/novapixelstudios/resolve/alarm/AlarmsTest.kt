@@ -1,0 +1,243 @@
+package com.novapixelstudios.resolve.alarm
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.os.UserManager
+import androidx.test.core.app.ApplicationProvider
+import com.novapixelstudios.resolve.data.Now
+import com.novapixelstudios.resolve.data.PlanFile
+import com.novapixelstudios.resolve.data.SettingsStore
+import com.novapixelstudios.resolve.data.Store
+import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Level
+import com.novapixelstudios.resolve.planner.Ring
+import com.novapixelstudios.resolve.planner.Stage
+import com.novapixelstudios.resolve.planner.State
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class FakeNow(var time: LocalDateTime) : Now() {
+    override fun ms(): Long = time.toInstant(ZoneOffset.UTC).toEpochMilli()
+    override fun zone(): ZoneId = ZoneOffset.UTC
+}
+
+private class TestDoors(private val context: Context) : Doors {
+    private fun to(name: String) = Intent(context, Application::class.java).setAction(name)
+    override fun alarm(ring: Ring) = Alarms.with(to("alarm"), ring)
+    override fun answer(itemId: Long) = to("answer")
+    override fun focus(itemId: Long) = to("focus")
+    override fun closeDay(date: LocalDate) = to("close")
+    override fun sign() = to("sign")
+    override fun today() = to("today")
+}
+
+@Suppress("DEPRECATION")
+@RunWith(RobolectricTestRunner::class)
+class AlarmsTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val tuesday = LocalDate.of(2027, 2, 9)
+    private val now = FakeNow(tuesday.atTime(6, 0))
+    private val settings = SettingsStore(context)
+    private val store = Store.inMemory(context, settings, now)
+    private var databaseUsed = false
+    private lateinit var alarms: Alarms
+    private val manager = shadowOf(context.getSystemService(AlarmManager::class.java))
+    private val notices = shadowOf(context.getSystemService(NotificationManager::class.java))
+
+    @Before
+    fun set() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        alarms = Alarms(context, settings, PlanFile(context, now), now, TestDoors(context)) { databaseUsed = true; store }
+        store.changed = { alarms.sync() }
+    }
+
+    @After
+    fun close() = store.close()
+
+    private fun at(h: Int, m: Int = 0) { now.time = tuesday.atTime(h, m) }
+
+    /** What Android was asked to do: the stage and time of every alarm that is set. */
+    private fun waiting(): List<Pair<Stage, LocalTime>> = manager.scheduledAlarms.map { alarm ->
+        val ring = Alarms.ringOf(shadowOf(alarm.operation).savedIntent)!!
+        assertEquals(now.msAt(ring.at), alarm.triggerAtMs, "the alarm is set for the moment it is about")
+        ring.stage to ring.at.toLocalTime()
+    }.sortedBy { it.second }
+
+    private suspend fun day(vararg items: Item): List<Item> {
+        store.sign(tuesday, items.toList(), acceptTooMuch = true)
+        return store.items(tuesday).first()
+    }
+
+    private val study = Item(day = tuesday, title = "Write case study 3", start = LocalTime.of(9, 0), minutes = 90, must = true, level = Level.RELENTLESS)
+
+    @Test
+    fun `only the next step of each item is set`() = runBlocking<Unit> {
+        day(study, Item(day = tuesday, title = "Read", start = LocalTime.of(19, 0), level = Level.QUIET))
+        assertEquals(listOf(Stage.HEADS_UP to LocalTime.of(8, 50), Stage.CALL to LocalTime.of(19, 0), Stage.CLOSE_DAY to LocalTime.of(21, 0)), waiting())
+    }
+
+    @Test
+    fun `calls use the alarm clock, which Android never holds back`() = runBlocking<Unit> {
+        day(study.copy(level = Level.QUIET))
+        val call = manager.scheduledAlarms.first { it.triggerAtMs == now.msAt(tuesday.atTime(9, 0)) }
+        assertNotNull(call.alarmClockInfo)
+    }
+
+    @Test
+    fun `without the permission it still rings, as close as Android allows`() = runBlocking<Unit> {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        day(study.copy(level = Level.QUIET))
+        assertEquals(Stage.CALL to LocalTime.of(9, 0), waiting().first())
+        assertNull(manager.scheduledAlarms.first().alarmClockInfo)
+    }
+
+    @Test
+    fun `each ring sets the one after it, and an answer clears them all`() = runBlocking<Unit> {
+        val (item) = day(study)
+        for ((h, m, next) in listOf(Triple(8, 50, Stage.CALL), Triple(9, 0, Stage.CALL_AGAIN), Triple(9, 3, Stage.FULL_ALARM))) {
+            at(h, m)
+            val ring = Alarms.ringOf(shadowOf(manager.scheduledAlarms.first { it.triggerAtMs == now.ms() }.operation).savedIntent)!!
+            alarms.rang(ring)
+            assertEquals(next, waiting().first().first)
+        }
+        assertEquals(3, store.rings().first().size, "every ring is in the log")
+        at(9, 4)
+        alarms.start(item.id)
+        assertEquals(listOf(Stage.TIME_UP to LocalTime.of(10, 34), Stage.CLOSE_DAY to LocalTime.of(21, 0)), waiting())
+        assertEquals(State.RUNNING, store.item(item.id).first()?.state)
+        assertTrue(store.rings().first().all { it.answer == "Start" })
+        at(10, 30)
+        alarms.done(item.id)
+        assertTrue(waiting().isEmpty(), "the day closed itself")
+    }
+
+    @Test
+    fun `ten more minutes moves the calls, and works twice`() = runBlocking<Unit> {
+        val (item) = day(study)
+        at(9)
+        assertNotNull(alarms.later(item.id))
+        assertEquals(Stage.CALL to LocalTime.of(9, 10), waiting().first())
+        at(9, 10)
+        assertNotNull(alarms.later(item.id))
+        at(9, 20)
+        assertNull(alarms.later(item.id))
+        assertEquals(State.OPEN, store.item(item.id).first()?.state)
+    }
+
+    @Test
+    fun `moving a time moves its alarm`() = runBlocking<Unit> {
+        val (item) = day(study.copy(level = Level.QUIET))
+        store.edit(item.copy(start = LocalTime.of(11, 30)))
+        assertEquals(Stage.CALL to LocalTime.of(11, 30), waiting().first())
+        assertEquals(2, waiting().size, "the old one is gone")
+    }
+
+    @Test
+    fun `after a restart it rings from the saved plan, before anyone has unlocked the phone`() = runBlocking<Unit> {
+        val (item) = day(study)
+        // A restart: Android has dropped every alarm, and the database is still closed.
+        manager.scheduledAlarms.toList().forEach { context.getSystemService(AlarmManager::class.java).cancel(it.operation!!) }
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        databaseUsed = false
+        at(8, 55)
+        alarms.sync()
+        assertEquals(Stage.CALL to LocalTime.of(9, 0), waiting().first())
+        at(9)
+        alarms.rang(Alarms.ringOf(shadowOf(manager.scheduledAlarms.first { it.triggerAtMs == now.ms() }.operation).savedIntent)!!)
+        assertEquals(Stage.CALL_AGAIN to LocalTime.of(9, 3), waiting().first())
+        at(9, 1)
+        assertNotNull(alarms.start(item.id), "Start works on the lock screen")
+        assertEquals(Stage.TIME_UP to LocalTime.of(10, 31), waiting().first())
+        assertEquals(false, databaseUsed)
+
+        // The first unlock: what happened is written down, with the times it happened at.
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(true)
+        at(9, 20)
+        alarms.sync()
+        val running = store.item(item.id).first()!!
+        assertEquals(State.RUNNING, running.state)
+        assertEquals(now.msAt(tuesday.atTime(9, 1)), running.startedAt)
+        assertEquals(listOf("CALL"), store.rings().first().map { it.stage })
+    }
+
+    @Test
+    fun `a phone that was off at the start time rings as soon as it is back`() = runBlocking<Unit> {
+        day(study)
+        at(9, 40)
+        alarms.sync()
+        val (stage, time) = waiting().first()
+        assertEquals(Stage.CALL to LocalTime.of(9, 40), stage to time)
+    }
+
+    @Test
+    fun `a call offers three answers, and a full alarm takes the screen`() = runBlocking<Unit> {
+        val (item) = day(study)
+        val saved = alarms.saved()
+        at(9)
+        alarms.notices.show(Ring(item.id, Stage.CALL, now.time), saved)
+        val call = notices.allNotifications.single()
+        assertEquals(listOf("Start", "10 min", "Can’t"), call.actions.map { it.title.toString() })
+        assertEquals("1 h 30 min, starts now", call.extras.getCharSequence("android.text").toString())
+        assertEquals("Rings again at 09:03", call.extras.getCharSequence("android.subText").toString())
+        assertNull(call.fullScreenIntent)
+        at(9, 6)
+        alarms.notices.show(Ring(item.id, Stage.FULL_ALARM, now.time), saved)
+        val alarm = notices.allNotifications.single()
+        assertNotNull(alarm.fullScreenIntent)
+        assertEquals("6 minutes late. Due 09:00", alarm.extras.getCharSequence("android.text").toString())
+        alarms.start(item.id)
+        assertEquals(1, notices.allNotifications.size, "the call is gone and the timer is there")
+        assertTrue(notices.allNotifications.single().extras.getBoolean("android.showChronometer"))
+    }
+
+    @Test
+    fun `channels have no sound of their own`() {
+        val channels = context.getSystemService(NotificationManager::class.java).notificationChannels
+        assertEquals(4, channels.size)
+        assertTrue(channels.all { it.sound == null })
+    }
+
+    @Test
+    fun `the overnight test only writes in the log`() = runBlocking<Unit> {
+        at(22)
+        val last = alarms.testNight(count = 20)
+        assertTrue(last < tuesday.plusDays(1).atTime(6, 0))
+        assertEquals(20, alarms.nightTests().size)
+        val first = alarms.nightTests().first()
+        now.time = first.plusSeconds(2)
+        alarms.rang(Ring(null, Stage.TEST, first, loud = false))
+        val row = store.rings().first().single()
+        assertEquals(2000, row.rang - row.due)
+        assertTrue(notices.allNotifications.isEmpty())
+        assertEquals(19, alarms.nightTests().size)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun `it works on Android 13 as well`() = runBlocking<Unit> {
+        val (item) = day(study)
+        assertEquals(Stage.HEADS_UP, waiting().first().first)
+        alarms.start(item.id)
+        assertEquals(Stage.TIME_UP, waiting().first().first)
+    }
+}

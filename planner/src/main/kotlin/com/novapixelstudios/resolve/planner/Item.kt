@@ -1,0 +1,88 @@
+package com.novapixelstudios.resolve.planner
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** Where one item stands. An item is always in exactly one of these. */
+enum class State {
+    OPEN, RUNNING, DONE, MOVED, DROPPED;
+
+    /** Done, moved and dropped are answers. Open and running still need one. */
+    val answered: Boolean get() = this == DONE || this == MOVED || this == DROPPED
+}
+
+/** What happens when an item is ignored. */
+enum class Level { QUIET, FIRM, RELENTLESS }
+
+/** Why something was moved or dropped. */
+enum class Reason { OUT_OF_TIME, TOO_TIRED, BLOCKED, TOO_BIG, FORGOT, NOT_NEEDED, ROUGH_DAY }
+
+/** What shows that a must was done. */
+enum class ProofKind { NONE, NUMBER, NOTE, PHOTO }
+
+/** How it felt to do it. */
+enum class Feel { EASY, RIGHT, HARD }
+
+/** The date of items that have no date yet. */
+val SOMEDAY: LocalDate = LocalDate.of(9999, 1, 1)
+
+/**
+ * One thing on one day.
+ *
+ * Planned times are local ([start], [callAt]), so 09:00 stays 09:00 when the phone changes time zone.
+ * Things that happened are moments in epoch milliseconds ([startedAt], [answeredAt]).
+ */
+data class Item(
+    val id: Long = 0,
+    val day: LocalDate,
+    val title: String,
+    val start: LocalTime? = null,
+    val minutes: Int = 30,
+    val must: Boolean = false,
+    val level: Level = Level.FIRM,
+    val state: State = State.OPEN,
+    val reason: Reason? = null,
+    /** How many times this has been moved so far, across all its copies. */
+    val moves: Int = 0,
+    val stepId: Long? = null,
+    /** The item this one was moved from, and the one it was moved to. */
+    val movedFrom: Long? = null,
+    val movedTo: Long? = null,
+    /** How many times "10 min" was used, and when the calls start again because of it. */
+    val laters: Int = 0,
+    val callAt: LocalDateTime? = null,
+    val startedAt: Long? = null,
+    val pausedAt: Long? = null,
+    /** Time spent paused so far, and minutes added while running. */
+    val pausedMs: Long = 0,
+    val addedMinutes: Int = 0,
+    val answeredAt: Long? = null,
+    /** Minutes it really took, once done. */
+    val tookMinutes: Int? = null,
+) {
+    val plannedMs: Long get() = (minutes + addedMinutes) * MINUTE
+    val paused: Boolean get() = pausedAt != null
+
+    /** How long it has been worked on, without the pauses. */
+    fun workedMs(now: Long): Long = startedAt?.let { ((pausedAt ?: now) - it - pausedMs).coerceAtLeast(0) } ?: 0
+
+    fun leftMs(now: Long): Long = (plannedMs - workedMs(now)).coerceAtLeast(0)
+
+    /** When the planned time runs out, or null while it is not counting. */
+    val endsAt: Long? get() = if (state == State.RUNNING && pausedAt == null) startedAt?.let { it + pausedMs + plannedMs } else null
+
+    companion object {
+        const val MINUTE = 60_000L
+    }
+}
+
+/** What was kept as proof of one item. */
+data class Proof(
+    val itemId: Long,
+    val number: Double? = null,
+    val unit: String? = null,
+    val note: String? = null,
+    val photo: String? = null,
+    val feel: Feel? = null,
+)

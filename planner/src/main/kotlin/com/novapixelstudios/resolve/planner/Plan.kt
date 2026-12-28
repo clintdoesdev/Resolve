@@ -1,0 +1,52 @@
+package com.novapixelstudios.resolve.planner
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** A ring that is due, with the item it is about. */
+data class Due(val ring: Ring, val item: Item?)
+
+/**
+ * Everything the alarms need to know, and nothing else.
+ *
+ * It is small enough to keep in storage that opens before the first unlock, so a phone that restarts at night can
+ * still ring in the morning.
+ */
+data class Plan(
+    val hours: Hours = Hours(),
+    val wakeAlarm: Boolean = false,
+    /** Mornings and closing times only ring once the app is set up. */
+    val welcomed: Boolean = true,
+    val days: List<Day> = emptyList(),
+    /** Open and running items. */
+    val items: List<Item> = emptyList(),
+    val lastRings: Map<Long, LocalDateTime> = emptyMap(),
+    /** Test alarms that were asked for. */
+    val tests: List<LocalDateTime> = emptyList(),
+) {
+    /** What rings next for each item, and for the day itself. Worked out from scratch every time. */
+    fun next(now: LocalDateTime, localAt: (Long) -> LocalDateTime): List<Due> {
+        val ladder = Ladder(hours, wakeAlarm)
+        val dayOf = days.associateBy { it.date }
+        val today = now.toLocalDate()
+        return buildList {
+            for (item in items) {
+                val day = dayOf[item.day]
+                val ring = when (item.state) {
+                    State.RUNNING -> item.endsAt?.let { ladder.timeUp(item, localAt(it), now, day) }
+                    else -> ladder.next(item, now, lastRings[item.id], day, day?.signedAt?.let(localAt))
+                }
+                if (ring != null) add(Due(ring, item))
+            }
+            for (date in listOf(today.minusDays(1), today)) {
+                val day = dayOf[date] ?: continue
+                ladder.closeDay(day, items.filter { it.day == date }, now)?.let { add(Due(it, null)) }
+            }
+            if (welcomed) {
+                fun signed(date: LocalDate) = dayOf[date]?.signed == true
+                ladder.morning(now, ::signed) { hours.restsOn(it, dayOf[it]) }?.let { add(Due(it, null)) }
+            }
+            tests.filter { it > now }.minOrNull()?.let { add(Due(Ring(null, Stage.TEST, it, loud = false), null)) }
+        }
+    }
+}

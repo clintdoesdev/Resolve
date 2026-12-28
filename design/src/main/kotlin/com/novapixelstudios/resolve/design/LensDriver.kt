@@ -1,0 +1,414 @@
+package com.novapixelstudios.resolve.design
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.channels.Channel
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+internal fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+internal fun clamp(x: Float, a: Float = 0f, b: Float = 1f) = x.coerceIn(a, b)
+internal fun ease(t: Float) = t * t * (3 - 2 * t)
+
+/** One number on a spring. */
+private class Spring(var at: Float) {
+    var to = at
+    var speed = 0f
+    var stiffness = 130f
+    var damping = 18f
+    val still: Boolean get() = abs(to - at) < .05f && abs(speed) < .5f
+
+    fun jump(value: Float) { at = value; to = value; speed = 0f }
+
+    fun step(dt: Float) {
+        val n = ceil(dt / .008f).toInt().coerceAtLeast(1)
+        val h = dt / n
+        repeat(n) {
+            speed += (stiffness * (to - at) - damping * speed) * h
+            at += speed * h
+        }
+        if (still) jump(to)
+    }
+}
+
+/** Where a pull ended. */
+enum class Pull { LET_GO, FELL_BACK, TAPPED }
+
+/**
+ * Moves the glass.
+ *
+ * The lens itself sits on springs, so it can be grabbed at any moment and never jumps. Its light is eased. Only a closing
+ * ring runs on a fixed time, because it has to land together with a sound. The loop sleeps when nothing moves.
+ */
+@Stable
+class LensDriver(private val calm: Boolean = false) {
+    val lens = Lens()
+    val marbles = Marbles()
+
+    /** The screen in dp, and how much of the bottom the system keeps for its own gesture. */
+    var width = 390f; private set
+    var height = 844f; private set
+    var bottom = 0f; private set
+
+    /** How far the glass is pulled up. 0 at rest, 0.42 is enough to let go. */
+    var pulled by mutableFloatStateOf(0f); private set
+
+    private val sx = Spring(195f)
+    private val sy = Spring(1200f)
+    private val sr = Spring(328f)
+    private class Soft(var to: Float, var speed: Float)
+    private val soft = HashMap<Part, Soft>()
+    private var ring: Ring? = null
+    private var band = false
+    private var bandWidth = 1f
+    private var beat = false
+    private var beatTime = 0f
+    private var held = false
+    private var lit = false
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    private class Ring(val seconds: Float, val from: Float, val to: Float) { var t = 0f }
+
+    fun resize(width: Float, height: Float, bottom: Float) {
+        if (width == this.width && height == this.height && bottom == this.bottom) return
+        val atDome = !held && sr.to > 250f && lens.visible
+        this.width = width
+        this.height = height
+        this.bottom = bottom
+        if (atDome) toDome(1f)
+        wake()
+    }
+
+    // ---- the loop
+
+    private fun wake() { wake.trySend(Unit) }
+    private val busy: Boolean
+        get() = held || ring != null || soft.isNotEmpty() || marbles.any ||
+            (lens.visible && (!sx.still || !sy.still || !sr.still || lens.wobble > .0008f || beat))
+
+    suspend fun run() {
+        while (true) {
+            if (!busy) wake.receive()
+            var last = withFrameNanos { it }
+            while (busy) withFrameNanos { now ->
+                val dt = min(.04f, (now - last) / 1e9f)
+                last = now
+                step(dt)
+            }
+        }
+    }
+
+    internal fun step(dt: Float) {
+        lens.time += dt
+        if (!held) {
+            for (s in arrayOf(sx, sy, sr)) s.step(dt)
+            lens.vx = sx.speed
+            lens.vy = sy.speed
+            lens.x = sx.at
+            lens.y = sy.at
+            lens.r = max(1f, sr.at)
+        }
+        val done = mutableListOf<Part>()
+        for ((part, s) in soft) {
+            val next = lens[part] + (s.to - lens[part]) * min(1f, dt * s.speed)
+            lens[part] = if (abs(s.to - next) < .0008f * max(1f, abs(s.to))) s.to.also { done += part } else next
+        }
+        done.forEach(soft::remove)
+        ring?.let {
+            it.t = min(1f, it.t + dt / it.seconds)
+            lens[Part.ARC] = mix(it.from, it.to, ease(it.t))
+            if (it.t >= 1f) ring = null
+        }
+        if (band) lens.bandInside(bandWidth)
+        if (beat && !held) {
+            beatTime += dt
+            val p = max(0f, sin(beatTime * 2 * PI.toFloat())).let { it * it }
+            lens[Part.GLOW] += (.30f + .70f * p - lens[Part.GLOW]) * min(1f, dt * 14)
+            lens.wobble = max(lens.wobble, .006f * p)
+        }
+        lens.wobble *= exp(-dt * 3.2f)
+        if (marbles.any) marbles.step(dt, this)
+        lens.redraw()
+    }
+
+    // ---- telling it what to do
+
+    /** Moves the lens there on its springs. */
+    fun go(x: Float = sx.to, y: Float = sy.to, r: Float = sr.to) {
+        sx.to = x; sy.to = y; sr.to = r
+        if (calm) { sx.jump(x); sy.jump(y); sr.jump(r) }
+        wake()
+    }
+
+    fun jump(x: Float, y: Float, r: Float) {
+        sx.jump(x); sy.jump(y); sr.jump(r)
+        lens.x = x; lens.y = y; lens.r = r
+        lens.vx = 0f; lens.vy = 0f
+        wake()
+    }
+
+    fun ease(part: Part, to: Float, speed: Float = 7f) {
+        if (part == Part.ARC) ring = null
+        soft[part] = Soft(to, if (calm) 1000f else speed)
+        wake()
+    }
+
+    fun set(part: Part, to: Float) {
+        soft.remove(part)
+        if (part == Part.ARC) ring = null
+        lens[part] = to
+        lens.redraw()
+    }
+
+    fun feel(stiffness: Float, damping: Float) = arrayOf(sx, sy, sr).forEach { it.stiffness = stiffness; it.damping = damping }
+
+    fun shake(by: Float) {
+        if (calm) return
+        lens.wobble = max(lens.wobble, by)
+        wake()
+    }
+
+    fun light(light: Light) { lens.light = light; lens.redraw() }
+
+    /** Closes the ring in exactly [ms], so it lands with a sound. */
+    fun closeRing(ms: Int, from: Float = 0f, to: Float = 1f) {
+        soft.remove(Part.ARC)
+        lens[Part.ARC] = from
+        ring = Ring(if (calm) .001f else ms / 1000f, from, to)
+        wake()
+    }
+
+    private fun clear() {
+        band = false
+        beat = false
+        ring = null
+        bandWidth = 1f
+    }
+
+    // ---- the places it rests
+
+    private val domeTop: Float get() = height - 172 - bottom
+    private val domeR: Float get() = max(width * .84f, 320f)
+    private fun crescent(part: Float) = LIT - part * PI.toFloat()
+
+    private fun domeLight(k: Float, y: Float) = listOf(
+        Part.LIGHT_X to 0f, Part.LIGHT_Y to domeTop + 96 - y, Part.LIGHT_RADIUS to 82 * k, Part.LIGHT_WIDTH to 20 * k,
+        Part.FROM to crescent(.36f), Part.ARC to .36f, Part.TAPER to 1f,
+    )
+
+    private fun toDome(k: Float) {
+        go(width / 2, domeTop + domeR, domeR)
+        domeLight(k, domeTop + domeR).forEach { (part, v) -> ease(part, v, 8f) }
+    }
+
+    /** Waits at the bottom of the screen. */
+    fun waitBelow() {
+        clear()
+        light(Light.EMBER)
+        feel(130f, 18f)
+        if (lens[Part.ALPHA] < .1f) {
+            jump(width / 2, domeTop + domeR + 190, domeR)
+            domeLight(1f, domeTop + domeR).forEach { (part, v) -> set(part, v) }
+            set(Part.HAZE, .55f)
+            set(Part.GLOW, 0f)
+        }
+        lit = false
+        toDome(1f)
+        ease(Part.ALPHA, 1f, 20f); ease(Part.HAZE, .55f); ease(Part.GLOW, 0f); ease(Part.AURA, 0f)
+    }
+
+    /** Waits at the bottom and beats like an alarm, once a second, until it is pulled. */
+    fun alarm() {
+        waitBelow()
+        lit = true
+        beat = true
+        beatTime = 0f
+        domeLight(1.16f, domeTop + domeR).forEach { (part, v) -> set(part, v) }
+        soft.remove(Part.GLOW)
+        ease(Part.HAZE, .5f); ease(Part.AURA, 1.1f)
+    }
+
+    /** Holds the timer: a ring with [left] of it still lit, around the clock at [y]. */
+    fun timer(y: Float, left: Float, from: Triple<Float, Float, Float>? = null) {
+        clear()
+        light(Light.EMBER)
+        feel(110f, 16f)
+        val r = min(width * .37f, height * .2f)
+        if (lens[Part.ALPHA] < .1f) {
+            if (from != null) jump(from.first, from.second, from.third) else jump(width / 2, y, r * .5f)
+            set(Part.GLOW, 0f)
+            set(Part.HAZE, .4f)
+        }
+        band = true
+        set(Part.TAPER, 0f)
+        set(Part.ARC, 0f)
+        go(width / 2, y, r)
+        ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .42f, 6f); ease(Part.AURA, 1f, 6f)
+        ease(Part.GLOW, 1f, 3.2f); ease(Part.ARC, left, 3.2f)
+    }
+
+    val timerRadius: Float get() = min(width * .37f, height * .2f)
+
+    /** Time passes. Between two calls the ring eases, so it never ticks. */
+    fun timeLeft(left: Float) {
+        if (soft[Part.ARC]?.let { abs(it.to - left) > .02f } == true) return
+        ease(Part.ARC, left, 6f)
+    }
+
+    fun pause(paused: Boolean) {
+        bandWidth = if (paused) .55f else 1f
+        ease(Part.AURA, if (paused) .15f else 1f, 6f)
+        ease(Part.GLOW, if (paused) .45f else 1f, 6f)
+        shake(.01f)
+    }
+
+    /** The ring closes and turns lime. */
+    fun finish() {
+        band = true
+        light(Light.LIME)
+        ease(Part.ARC, 1f, 5f)
+        shake(.05f)
+    }
+
+    /** Rises from below with an empty ring. The caller closes it with [closeRing]. */
+    fun riseTo(y: Float, r: Float, light: Light) {
+        clear()
+        light(light)
+        feel(90f, 14f)
+        if (lens[Part.ALPHA] < .1f) jump(width / 2, height + 160, 60f)
+        band = true
+        set(Part.TAPER, 0f); set(Part.ARC, 0f); set(Part.GLOW, 0f)
+        go(width / 2, y, r)
+        ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .4f); ease(Part.AURA, .9f); ease(Part.GLOW, .8f, 2.4f)
+    }
+
+    /** A flash when something lands. */
+    fun flare() {
+        shake(.055f)
+        ease(Part.GLOW, 1f, 9f)
+        lens[Part.AURA] = 1.5f
+        ease(Part.AURA, .8f, 1.6f)
+    }
+
+    /** Lies on a word so it can be read through the glass. */
+    fun read(y: Float, r: Float = min(width * .41f, 168f)) {
+        clear()
+        feel(95f, 15f)
+        go(width / 2, y, r)
+        ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .30f, 5f); ease(Part.GLOW, 0f, 5f); ease(Part.AURA, 0f, 5f)
+    }
+
+    fun settle(x: Float, y: Float, r: Float) {
+        feel(120f, 16f)
+        go(x, y, r)
+        ease(Part.HAZE, .5f)
+    }
+
+    /** Shrinks into something on the next page, then goes. */
+    fun into(x: Float, y: Float, r: Float) {
+        clear()
+        feel(150f, 22f)
+        go(x, y, r)
+        ease(Part.GLOW, .5f); ease(Part.AURA, 0f)
+    }
+
+    fun hide() {
+        clear()
+        ease(Part.ALPHA, 0f, 9f); ease(Part.GLOW, 0f, 9f)
+        marbles.clear()
+    }
+
+    // ---- being pulled
+
+    private var startX = 0f
+    private var startY = 0f
+
+    fun grab(x: Float, y: Float) {
+        held = true
+        startX = x; startY = y
+        soft.clear()
+        ring = null
+        shake(.02f)
+        pullTo(x, y, 0f, 0f)
+        wake()
+    }
+
+    /** Follows the finger. Speeds are in dp a second. */
+    fun pullTo(x: Float, y: Float, vx: Float, vy: Float) {
+        val reach = max(170f, height * .30f)
+        val up = startY - y
+        val p = clamp(up / reach, -.12f, 1.25f)
+        pulled = p
+        val e = ease(clamp(p))
+        val r = mix(domeR, min(width * .34f, 136f), e)
+        val top = domeTop - (if (p < 0) up * .25f else up) - 10 * clamp(p * 6)
+        lens.r = r
+        lens.y = top + r
+        lens.x = width / 2 + (x - startX) * .30f * clamp(p * 1.4f)
+        lens.vx = vx * .5f
+        lens.vy = vy * .6f
+        val round = ease(clamp(p * 1.05f))
+        val k = mix(1f, 1.5f, ease(clamp(p * 1.3f)))
+        val arc = mix(.36f, .97f, round)
+        lens[Part.GLOW] = max(if (lit) .5f else 0f, clamp((p + .08f) * 3.4f))
+        lens[Part.LIGHT_X] = 0f
+        lens[Part.LIGHT_Y] = mix(domeTop + 96 - lens.y, 0f, round)
+        lens[Part.LIGHT_RADIUS] = mix(82 * k, r * .835f, e)
+        lens[Part.LIGHT_WIDTH] = mix(20f, r * .082f, e)
+        lens[Part.FROM] = crescent(arc)
+        lens[Part.ARC] = arc
+        lens[Part.TAPER] = 1 - ease(clamp(p * 1.4f - .2f))
+        lens[Part.AURA] = mix(if (lit) 1f else 0f, .9f, clamp(p * 2))
+        lens.redraw()
+    }
+
+    /** The finger is gone. True when it was pulled far enough, or flicked. */
+    fun release(vy: Float): Pull {
+        if (!held) return Pull.FELL_BACK
+        held = false
+        val p = pulled
+        sx.at = lens.x; sy.at = lens.y; sr.at = lens.r
+        sx.to = lens.x; sy.to = lens.y; sr.to = lens.r
+        sx.speed = 0f; sr.speed = 0f
+        sy.speed = clamp(vy, -2200f, 2200f)
+        if (p > ENOUGH || (vy < -FLICK && p > .12f)) {
+            beat = false
+            return Pull.LET_GO
+        }
+        fallBack()
+        return if (abs(p) < .03f) Pull.TAPPED.also { shake(.04f) } else Pull.FELL_BACK
+    }
+
+    private fun fallBack() {
+        feel(170f, 19f)
+        pulled = 0f
+        toDome(if (lit) 1.16f else 1f)
+        ease(Part.GLOW, if (lit) .4f else 0f, 6f)
+        ease(Part.AURA, if (lit) 1f else 0f, 6f)
+        ease(Part.HAZE, .55f)
+    }
+
+    /** For people who tap or use a switch: the same thing a full pull does. */
+    fun letGo() {
+        held = false
+        beat = false
+        wake()
+    }
+
+    fun pullDone() { pulled = 0f }
+
+    companion object {
+        /** The middle of the crescent, a little below the right. */
+        const val LIT = .62f
+        const val ENOUGH = .42f
+        const val FLICK = 550f
+    }
+}

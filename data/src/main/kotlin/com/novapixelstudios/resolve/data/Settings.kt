@@ -1,0 +1,112 @@
+package com.novapixelstudios.resolve.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.novapixelstudios.resolve.planner.Hours
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+
+enum class Theme { DARK, LIGHT, AUTO }
+
+data class Settings(
+    val hours: Hours = Hours(),
+    /** Minutes a normal day has room for. */
+    val freeMinutes: Int = 360,
+    val theme: Theme = Theme.DARK,
+    val sound: Boolean = true,
+    val vibrate: Boolean = true,
+    val name: String = "",
+    /** Rings in the morning and opens straight into signing the day. */
+    val wakeAlarm: Boolean = false,
+    /** Copies musts to the phone's own Clock app. */
+    val clockBackup: Boolean = false,
+    /** A plain 520 Hz tone in place of the piano, for heavy sleepers. */
+    val plainAlarm: Boolean = false,
+    /** The folder for weekly backups, as Android hands it out. */
+    val backupFolder: String? = null,
+    val lastBackup: Long = 0,
+    val welcomed: Boolean = false,
+    /** The last week that was reviewed, by its Monday. */
+    val reviewed: LocalDate? = null,
+)
+
+/**
+ * Settings live in storage that opens before the first unlock, because an alarm after a restart has to know the quiet
+ * hours. Nothing private is kept here.
+ */
+class SettingsStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.createDeviceProtectedStorageContext().getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(read())
+    val flow: StateFlow<Settings> = state
+    val now: Settings get() = state.value
+
+    fun update(change: (Settings) -> Settings) {
+        val next = change(state.value)
+        write(next)
+        state.value = next
+    }
+
+    private fun read(): Settings {
+        val base = Settings()
+        return Settings(
+            hours = Hours(
+                wake = timeOf(prefs.getInt("wake", base.hours.wake.minuteOfDay)),
+                sleep = timeOf(prefs.getInt("sleep", base.hours.sleep.minuteOfDay)),
+                close = timeOf(prefs.getInt("close", base.hours.close.minuteOfDay)),
+                restDays = daysOf(prefs.getInt("restDays", 0)),
+            ),
+            freeMinutes = prefs.getInt("freeMinutes", base.freeMinutes),
+            theme = named(prefs.getString("theme", null), base.theme),
+            sound = prefs.getBoolean("sound", base.sound),
+            vibrate = prefs.getBoolean("vibrate", base.vibrate),
+            name = prefs.getString("name", null).orEmpty(),
+            wakeAlarm = prefs.getBoolean("wakeAlarm", base.wakeAlarm),
+            clockBackup = prefs.getBoolean("clockBackup", base.clockBackup),
+            plainAlarm = prefs.getBoolean("plainAlarm", base.plainAlarm),
+            backupFolder = prefs.getString("backupFolder", null),
+            lastBackup = prefs.getLong("lastBackup", 0),
+            welcomed = prefs.getBoolean("welcomed", false),
+            reviewed = prefs.getLong("reviewed", -1).takeIf { it >= 0 }?.let(::dateOf),
+        )
+    }
+
+    private fun write(s: Settings) = prefs.edit {
+        putInt("wake", s.hours.wake.minuteOfDay)
+        putInt("sleep", s.hours.sleep.minuteOfDay)
+        putInt("close", s.hours.close.minuteOfDay)
+        putInt("restDays", s.hours.restDays.toBits())
+        putInt("freeMinutes", s.freeMinutes)
+        putString("theme", s.theme.name)
+        putBoolean("sound", s.sound)
+        putBoolean("vibrate", s.vibrate)
+        putString("name", s.name)
+        putBoolean("wakeAlarm", s.wakeAlarm)
+        putBoolean("clockBackup", s.clockBackup)
+        putBoolean("plainAlarm", s.plainAlarm)
+        putString("backupFolder", s.backupFolder)
+        putLong("lastBackup", s.lastBackup)
+        putBoolean("welcomed", s.welcomed)
+        putLong("reviewed", s.reviewed?.toEpochDay() ?: -1)
+    }
+}
+
+/** The part of the settings that travels in a backup. Folders and phone switches stay behind. */
+@Serializable
+internal data class SettingsRow(
+    val wake: Int, val sleep: Int, val close: Int, val restDays: Int, val freeMinutes: Int,
+    val theme: String, val sound: Boolean, val vibrate: Boolean, val name: String, val wakeAlarm: Boolean, val plainAlarm: Boolean,
+)
+
+internal fun Settings.row() = SettingsRow(
+    hours.wake.minuteOfDay, hours.sleep.minuteOfDay, hours.close.minuteOfDay, hours.restDays.toBits(), freeMinutes,
+    theme.name, sound, vibrate, name, wakeAlarm, plainAlarm,
+)
+
+internal fun SettingsRow.over(s: Settings) = s.copy(
+    hours = Hours(timeOf(wake), timeOf(sleep), timeOf(close), daysOf(restDays)), freeMinutes = freeMinutes, theme = named(theme, Theme.DARK),
+    sound = sound, vibrate = vibrate, name = name, wakeAlarm = wakeAlarm, plainAlarm = plainAlarm, welcomed = true,
+)

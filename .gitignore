@@ -1,0 +1,21 @@
+# build
+.gradle/
+build/
+local.properties
+captures/
+*.apk
+*.aab
+
+# signing: only the shared preview key is public, on purpose
+*.jks
+*.keystore
+!app/preview.keystore
+keystore.properties
+
+# editors
+.idea/
+*.iml
+.DS_Store
+
+# recordings the sounds are built from (see tools/make_sounds.py)
+recordings/

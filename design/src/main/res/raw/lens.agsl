@@ -1,0 +1,104 @@
+// The lens. One liquid-glass sphere that bends whatever is under it, with a band of light caught inside.
+// Runs on Android 13 and up as a RenderEffect over the whole screen (see Lens.kt). All sizes are in pixels.
+
+uniform shader content;      // the screen, drawn by Compose
+uniform float2 size;         // of the screen
+uniform float2 center;       // of the lens
+uniform float  radius;
+uniform float  alpha;        // 0 hides it
+uniform float2 stretch;      // direction it moves in, length 0 to 0.16
+uniform float  time;         // seconds
+uniform float  wobble;       // 0 to 0.06
+uniform float  haze;         // how milky the body is: 0.2 to read through, 0.5 at rest
+uniform float  dark;         // 1 dark theme, 0 light
+// the light inside: part of a ring, or all of it
+uniform float2 lightAt;      // centre of the ring, from the centre of the lens
+uniform float  lightRadius;
+uniform float  lightWidth;
+uniform float  lightFrom;    // start angle, radians, 0 is right, clockwise
+uniform float  lightArc;     // 0 to 1
+uniform float  lightTaper;   // 1 is a crescent, 0 an even band
+uniform float  glow;         // 0 to 1
+uniform float  aura;         // light thrown outside the glass
+uniform float3 hot;          // outer edge of the light
+uniform float3 mid;
+uniform float3 soft;         // inner edge
+
+const float TAU = 6.2831853;
+
+float3 grab(float2 p) { return content.eval(clamp(p, float2(1.0), size - 1.0)).rgb; }
+
+half4 main(float2 p) {
+    float3 under = content.eval(p).rgb;
+    if (alpha <= 0.003) return half4(half3(under), 1.0);
+
+    float2 q = p - center;
+    float sp = length(stretch);
+    if (sp > 0.001) { float2 v = stretch / sp; float al = dot(q, v); float2 ac = q - al * v; q = v * al / (1.0 + sp) + ac * (1.0 + sp * 0.55); }
+    float th = atan(q.y, q.x);
+    float r = radius * (1.0 + wobble * (sin(th * 2.0 + time * 7.0) * 0.6 + sin(th * 3.0 - time * 5.0) * 0.4));
+    float d = length(q) / r;
+    if (d > 2.6) return half4(half3(under), 1.0);
+    float aa = 1.4 / r;
+    float2 dir = q / max(length(q), 0.0001);
+    float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+
+    // outside: a soft shadow, and the light it throws
+    float sd = length(q - float2(0.0, r * 0.09)) / r;
+    float sh = exp(-pow(max(0.0, sd - 0.9) * 6.5, 1.35)) * mix(0.17, 0.5, dark);
+    float au = exp(-max(0.0, d - 1.0) * 4.2) * aura * glow;
+    float3 outer = under * (1.0 - clamp(sh * (1.0 - au * 0.4) + au * 0.22, 0.0, 1.0)) + mid * au * 0.5;
+
+    float3 c = outer;
+    if (d < 1.02) {
+        // bend: nothing in the middle, everything at the rim, each colour by a different amount
+        float k = smoothstep(0.50, 1.0, d);
+        float b = 1.62 * k * k;
+        float3 sum = float3(0.0);
+        c = float3(0.0);
+        for (int i = 0; i < 8; i++) {
+            float t = float(i) / 7.0;
+            float3 w = max(float3(smoothstep(0.62, 0.0, t), 1.0 - abs(t - 0.5) * 2.2, smoothstep(0.38, 1.0, t)), float3(0.0)) + 0.02;
+            c += grab(center + dir * (d - b * mix(0.945, 1.06, t)) * r) * w;
+            sum += w;
+        }
+        c /= sum;
+        float z = sqrt(max(0.0, 1.0 - d * d));
+        float3 n = float3(dir * d, z);
+
+        // the body of the glass, kept away from text
+        float lum = dot(c, float3(0.3, 0.59, 0.11));
+        float clear = mix(smoothstep(0.35, 0.85, lum), 1.0 - smoothstep(0.2, 0.6, lum), dark);
+        c = mix(c, mix(float3(1.0, 0.985, 0.98), float3(0.155, 0.14, 0.165), dark), haze * (0.30 + 0.70 * smoothstep(0.1, 1.0, d)) * clear);
+
+        // the light
+        float2 e = p - (center + lightAt);
+        float ed = length(e);
+        float f = mod(atan(e.y, e.x) - lightFrom, TAU) / TAU;
+        float ar = max(lightArc, 0.0001);
+        float g = clamp(f / ar, 0.0, 1.0);
+        float eg = 0.014 / ar;
+        float ends = lightArc > 0.995 ? 1.0 : smoothstep(0.0, eg, g) * smoothstep(0.0, eg, 1.0 - g) * step(f, ar);
+        float sn = max(0.0, sin(3.14159 * g));
+        float w = lightWidth * mix(1.0, 0.08 + 0.92 * pow(sn, 0.85), lightTaper);
+        float x = (ed - lightRadius) / max(w, 0.5);
+        float3 lc = mix(mix(soft, mid, smoothstep(-1.5, -0.15, x)), hot, smoothstep(-0.25, 0.85, x));
+        float la = smoothstep(-2.6, -0.25, x) * (1.0 - smoothstep(0.45, 1.15, x)) * mix(ends, ends * smoothstep(0.0, 0.55, sn), lightTaper) * glow;
+        c = mix(c, lc, clamp(la, 0.0, 1.0) * mix(0.96, 1.0, dark));
+        c += lc * la * la * 0.18 * dark;
+
+        // rim and highlight, lit from the upper left
+        float rim = smoothstep(0.80, 1.0, d);
+        float lt = dot(dir, normalize(float2(-0.55, -0.83)));
+        float big = smoothstep(400.0, 850.0, r);
+        c += mix(0.16, 0.15, dark) * pow(rim, 2.0) * smoothstep(-0.35, 1.0, lt) * (1.0 - big * 0.35);
+        float edge = smoothstep(1.0 - mix(0.055, 0.02, big), 1.0 - aa, d);
+        c += mix(0.22, 0.34, dark) * edge * edge * (0.30 + 0.70 * abs(lt));
+        c -= mix(0.10, 0.05, dark) * pow(rim, 2.2) * smoothstep(0.1, 1.0, -lt) * (1.0 - la);
+        c += mix(0.30, 0.34, dark) * pow(max(0.0, dot(n, normalize(float3(-0.50, -0.68, 0.54)))), mix(60.0, 520.0, big)) * (1.0 - big * 0.75);
+        c = mix(outer, c, inside);
+    }
+    c = mix(under, c, alpha);
+    c += (fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014 * alpha;   // hides banding
+    return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+}

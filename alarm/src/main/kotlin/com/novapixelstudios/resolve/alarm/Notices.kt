@@ -1,0 +1,190 @@
+package com.novapixelstudios.resolve.alarm
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.app.NotificationCompat
+import com.novapixelstudios.resolve.data.Now
+import com.novapixelstudios.resolve.data.SavedPlan
+import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ring
+import com.novapixelstudios.resolve.planner.Rules
+import com.novapixelstudios.resolve.planner.Stage
+import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Say as Words
+
+/**
+ * Everything RESOLVE puts in the notification shade.
+ *
+ * The channels have no sound of their own: Android fixes a channel's sound the day it is made, so the app does its own
+ * ringing and the volume can climb.
+ */
+class Notices(private val context: Context, private val now: Now, private val doors: Doors, private val say: Say) {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    init {
+        val channels = listOf(
+            Triple(CALLS, R.string.channel_calls, NotificationManager.IMPORTANCE_HIGH),
+            Triple(ALARMS, R.string.channel_alarms, NotificationManager.IMPORTANCE_HIGH),
+            Triple(TIMER, R.string.channel_timer, NotificationManager.IMPORTANCE_LOW),
+            Triple(DAY, R.string.channel_day, NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.createNotificationChannels(channels.map { (id, name, importance) ->
+            NotificationChannel(id, context.getString(name), importance).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        })
+    }
+
+    /** The notification for a ring, with where it goes. */
+    internal fun of(ring: Ring, saved: SavedPlan): Triple<String, Int, Notification> {
+        val item = saved.plan.item(ring.itemId)
+        return when {
+            item != null -> Triple(ITEM, idOf(item.id), if (ring.stage == Stage.TIME_UP) timeUp(ring, item) else call(ring, item, saved.lines[item.id]))
+            ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
+            ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring))
+            else -> Triple(THE_DAY, 3, test(ring))
+        }
+    }
+
+    fun show(ring: Ring, saved: SavedPlan) = of(ring, saved).let { (tag, id, notice) -> post(tag, id, notice) }
+
+    private fun post(tag: String, id: Int, notice: Notification) = manager.notify(tag, id, notice)
+
+    /** Clears calls that were answered and shows the timer of what is running. Runs with every sync. */
+    internal fun follow(saved: SavedPlan, at: Long) {
+        val open = saved.plan.items.filter { it.state == State.OPEN && it.callAt?.isAfter(now.localAt(at)) != true }.map { idOf(it.id) }
+        val timeUp = saved.plan.items.filter { it.state == State.RUNNING && it.leftMs(at) == 0L }.map { idOf(it.id) }
+        manager.activeNotifications.filter { it.tag == ITEM && it.id !in open && it.id !in timeUp }.forEach { manager.cancel(it.tag, it.id) }
+        val waiting = saved.plan.items.any { it.day <= now.localAt(at).toLocalDate() && !it.state.answered }
+        if (!waiting) manager.cancel(THE_DAY, 1)
+        if (saved.plan.days.any { it.date == now.localAt(at).toLocalDate() && it.signed }) manager.cancel(THE_DAY, 2)
+        val running = saved.plan.items.filter { it.state == State.RUNNING }.minByOrNull { it.paused }
+        if (running != null) post(TIMER, 1, timer(running, saved.lines[running.id])) else manager.cancel(TIMER, 1)
+    }
+
+    fun clearTest() = manager.cancel(THE_DAY, 3)
+
+    // ---- the notifications
+
+    private fun base(channel: String) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_stat_resolve)
+        .setColor(EMBER)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setLocalOnly(false)
+
+    private fun call(ring: Ring, item: Item, line: String?): Notification {
+        val loudest = ring.stage == Stage.FULL_ALARM
+        val step = say.step(ring.stage)
+        return base(if (loudest) ALARMS else CALLS)
+            .setContentTitle(item.title)
+            .setContentText(say.line(ring, item))
+            .setSubText(say.next(ring, item) ?: line)
+            .setCategory(if (loudest) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setContentIntent(activity(doors.answer(item.id), "open-${item.id}"))
+            .setOngoing(ring.stage != Stage.HEADS_UP)
+            .addAction(0, context.getString(R.string.start), answer(AnswerReceiver.START, item.id))
+            .apply {
+                if (step > 0) setProgress(3, step, false)
+                if (Rules.canPutOff(item) && ring.stage != Stage.HEADS_UP) addAction(0, context.getString(R.string.later), answer(AnswerReceiver.LATER, item.id))
+                addAction(0, context.getString(R.string.cant), activity(doors.answer(item.id), "cant-${item.id}"))
+                if (loudest) setFullScreenIntent(activity(doors.alarm(ring), "alarm-${item.id}"), true)
+            }
+            .build()
+    }
+
+    private fun timeUp(ring: Ring, item: Item): Notification = base(CALLS)
+        .setContentTitle(item.title)
+        .setContentText(say.line(ring, item))
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(activity(doors.focus(item.id), "focus-${item.id}"))
+        .addAction(0, context.getString(R.string.done), answer(AnswerReceiver.DONE, item.id))
+        .addAction(0, context.getString(R.string.more), answer(AnswerReceiver.MORE, item.id))
+        .addAction(0, context.getString(R.string.move), activity(doors.answer(item.id), "cant-${item.id}"))
+        .build()
+
+    /** Counts down by itself, on the lock screen too. From Android 16 it can sit in the status bar as a Live Update. */
+    private fun timer(item: Item, line: String?): Notification {
+        val at = now.ms()
+        val b = base(TIMER)
+            .setContentTitle(item.title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setContentIntent(activity(doors.focus(item.id), "focus-${item.id}"))
+            .addAction(0, context.getString(R.string.done), answer(AnswerReceiver.DONE, item.id))
+        val ends = item.endsAt
+        if (ends != null && ends > at) {
+            b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(ends).setShowWhen(true)
+                .setContentText(line ?: "Until ${Words.time(now.localAt(ends).toLocalTime())}")
+                .setRequestPromotedOngoing(true)
+                .addAction(0, context.getString(R.string.pause), answer(AnswerReceiver.PAUSE, item.id))
+        } else if (item.paused) {
+            b.setShowWhen(false).setContentText("Paused, ${Words.minutes(((item.leftMs(at) + 59_999) / 60_000).toInt())} left")
+                .addAction(0, context.getString(R.string.go_on), answer(AnswerReceiver.GO_ON, item.id))
+        } else {
+            b.setShowWhen(false).setContentText("The planned time is over")
+        }
+        return b.addAction(0, context.getString(R.string.more), answer(AnswerReceiver.MORE, item.id)).build()
+    }
+
+    private fun closeDay(ring: Ring, saved: SavedPlan): Notification {
+        val date = saved.plan.days.filter { it.signed && !it.closed }.map { it.date }.minOrNull() ?: ring.at.toLocalDate()
+        val left = saved.plan.items.count { it.day == date }
+        return base(DAY)
+            .setContentTitle(context.getString(R.string.close_the_day))
+            .setContentText("${Words.things(left)} left to answer")
+            .setContentIntent(activity(doors.closeDay(date), "close"))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .build()
+    }
+
+    private fun morning(ring: Ring): Notification = base(if (ring.loud) ALARMS else DAY)
+        .setContentTitle(context.getString(R.string.sign_the_day))
+        .setContentText(context.getString(R.string.sign_the_day_sub))
+        .setContentIntent(activity(doors.sign(), "sign"))
+        .setCategory(if (ring.loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+        .setAutoCancel(true)
+        .apply { if (ring.loud) setFullScreenIntent(activity(doors.alarm(ring), "wake"), true) }
+        .build()
+
+    private fun test(ring: Ring): Notification = base(ALARMS)
+        .setContentTitle(context.getString(R.string.test_title))
+        .setContentText(context.getString(R.string.test_text))
+        .setContentIntent(activity(doors.alarm(ring), "test"))
+        .setFullScreenIntent(activity(doors.alarm(ring), "test"), true)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setAutoCancel(true)
+        .build()
+
+    // ---- where a tap goes
+
+    private fun activity(intent: Intent, key: String): PendingIntent =
+        PendingIntent.getActivity(context, 0, intent.setData(Uri.fromParts("resolve", key, null)), Alarms.FLAGS)
+
+    private fun answer(what: String, itemId: Long): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, AnswerReceiver::class.java).setAction(what).setData(Uri.fromParts("resolve", "item-$itemId", null)).putExtra("item", itemId), Alarms.FLAGS,
+    )
+
+    companion object {
+        const val CALLS = "calls"
+        const val ALARMS = "alarms"
+        const val TIMER = "timer"
+        const val DAY = "day"
+        internal const val ITEM = "item"
+        internal const val THE_DAY = "the-day"
+        private const val EMBER = 0xFFFF6B2C.toInt()
+
+        internal fun idOf(itemId: Long): Int = (itemId % Int.MAX_VALUE).toInt()
+    }
+}

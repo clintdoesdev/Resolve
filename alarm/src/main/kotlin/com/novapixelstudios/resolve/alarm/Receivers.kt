@@ -1,0 +1,72 @@
+package com.novapixelstudios.resolve.alarm
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+/** Keeps the phone awake until [work] is done. Android allows about ten seconds, and this takes a fraction of one. */
+private fun BroadcastReceiver.work(work: suspend () -> Unit) {
+    val result = goAsync()
+    scope.launch {
+        try {
+            work()
+        } finally {
+            result.finish()
+        }
+    }
+}
+
+/** Where every alarm arrives. */
+class RingReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ring = Alarms.ringOf(intent) ?: return
+        work { context.alarms.rang(ring) }
+    }
+}
+
+/** The buttons on a notification. They work on the lock screen, without unlocking. */
+class AnswerReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getLongExtra("item", -1).takeIf { it >= 0 } ?: return
+        val alarms = context.alarms
+        work {
+            when (intent.action) {
+                START -> alarms.start(id)
+                LATER -> alarms.later(id)
+                DONE -> alarms.done(id)
+                MORE -> alarms.more(id)
+                PAUSE -> alarms.pause(id, true)
+                GO_ON -> alarms.pause(id, false)
+            }
+        }
+    }
+
+    companion object {
+        const val START = "start"
+        const val LATER = "later"
+        const val DONE = "done"
+        const val MORE = "more"
+        const val PAUSE = "pause"
+        const val GO_ON = "go-on"
+    }
+}
+
+/** Android drops every alarm at shutdown, and the clock can jump. Both are handled the same way: set everything again. */
+class RestartReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in EXPECTED) work { context.alarms.sync() }
+    }
+
+    private companion object {
+        val EXPECTED = setOf(
+            Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        )
+    }
+}

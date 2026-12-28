@@ -1,0 +1,153 @@
+package com.novapixelstudios.resolve.design
+
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.min
+
+/** The two lights the glass can hold: ember while something needs you, lime when it is done. */
+enum class Light(val hot: FloatArray, val mid: FloatArray, val soft: FloatArray) {
+    EMBER(floatArrayOf(1f, .20f, .02f), floatArrayOf(1f, .50f, .20f), floatArrayOf(1f, .86f, .70f)),
+    LIME(floatArrayOf(.55f, .66f, .22f), floatArrayOf(.84f, .91f, .60f), floatArrayOf(.98f, 1f, .93f)),
+}
+
+/** What can be eased on the lens, one by one. */
+enum class Part {
+    /** 0 hides the lens. */
+    ALPHA,
+
+    /** How milky the body is: 0.2 to read through, 0.5 at rest. */
+    HAZE,
+
+    /** The light inside: where its ring is from the centre of the lens, how big, how wide. */
+    LIGHT_X, LIGHT_Y, LIGHT_RADIUS, LIGHT_WIDTH,
+
+    /** Where the ring starts in radians, clockwise from the right, and how much of it is lit. */
+    FROM, ARC,
+
+    /** 1 is a crescent, 0 an even band. */
+    TAPER,
+
+    /** How bright the light is, and how much of it falls outside the glass. */
+    GLOW, AURA,
+}
+
+/**
+ * The one piece of glass in the app. All sizes are in dp.
+ *
+ * It is a plain object, not a pile of states: the screen is redrawn when [redraw] is called, without recomposing.
+ */
+@Stable
+class Lens {
+    var x = 0f
+    var y = 0f
+    var r = 0f
+
+    /** Speed in dp a second, which stretches the glass a little. */
+    var vx = 0f
+    var vy = 0f
+    var wobble = 0f
+    var time = 0f
+    var light = Light.EMBER
+    private val parts = FloatArray(Part.entries.size).also {
+        it[Part.HAZE.ordinal] = .42f
+        it[Part.FROM.ordinal] = TOP
+    }
+    private var frame by mutableIntStateOf(0)
+
+    operator fun get(part: Part): Float = parts[part.ordinal]
+    operator fun set(part: Part, value: Float) { parts[part.ordinal] = value }
+
+    val visible: Boolean get() = this[Part.ALPHA] > .003f && r >= 1f
+
+    fun redraw() { frame++ }
+    internal fun watch(): Int = frame
+
+    /** The light as an even band just inside the rim, the way a timer needs it. */
+    fun bandInside(width: Float = 1f) {
+        this[Part.LIGHT_X] = 0f
+        this[Part.LIGHT_Y] = 0f
+        this[Part.LIGHT_RADIUS] = r * .835f
+        this[Part.LIGHT_WIDTH] = r * .078f * width
+        this[Part.FROM] = TOP
+        this[Part.TAPER] = 0f
+    }
+
+    companion object {
+        const val TOP = (-PI / 2).toFloat()
+    }
+}
+
+/** A screen with the glass over it. It bends whatever [content] draws. Below Android 13 the glass is drawn without the bend. */
+@Composable
+fun LensBox(lens: Lens, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val dark = LocalLook.current.dark
+    val glass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Modifier.glass(lens, dark)
+    } else {
+        Modifier.drawWithContent {
+            drawContent()
+            lens.watch()
+            if (lens.visible) drawFlatLens(lens, dark)
+        }
+    }
+    Box(modifier.then(glass), content = content)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun Modifier.glass(lens: Lens, dark: Boolean): Modifier {
+    val resources = LocalContext.current.resources
+    val shader = remember(resources) {
+        RuntimeShader(resources.openRawResource(R.raw.lens).bufferedReader().use { it.readText() })
+    }
+    return graphicsLayer {
+        lens.watch()
+        if (!lens.visible) {
+            renderEffect = null
+            return@graphicsLayer
+        }
+        val px = density
+        val speed = hypot(lens.vx, lens.vy)
+        val pull = if (speed > 1f) min(.16f, speed / 9000f) / speed else 0f
+        with(shader) {
+            setFloatUniform("size", size.width, size.height)
+            setFloatUniform("center", lens.x * px, lens.y * px)
+            setFloatUniform("radius", lens.r * px)
+            setFloatUniform("alpha", lens[Part.ALPHA].coerceIn(0f, 1f))
+            setFloatUniform("stretch", lens.vx * pull, lens.vy * pull)
+            setFloatUniform("time", lens.time)
+            setFloatUniform("wobble", lens.wobble)
+            setFloatUniform("haze", lens[Part.HAZE])
+            setFloatUniform("dark", if (dark) 1f else 0f)
+            setFloatUniform("lightAt", lens[Part.LIGHT_X] * px, lens[Part.LIGHT_Y] * px)
+            setFloatUniform("lightRadius", lens[Part.LIGHT_RADIUS] * px)
+            setFloatUniform("lightWidth", lens[Part.LIGHT_WIDTH] * px)
+            setFloatUniform("lightFrom", lens[Part.FROM])
+            setFloatUniform("lightArc", lens[Part.ARC])
+            setFloatUniform("lightTaper", lens[Part.TAPER])
+            setFloatUniform("glow", lens[Part.GLOW])
+            setFloatUniform("aura", lens[Part.AURA])
+            setFloatUniform("hot", lens.light.hot)
+            setFloatUniform("mid", lens.light.mid)
+            setFloatUniform("soft", lens.light.soft)
+        }
+        renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+    }
+}
