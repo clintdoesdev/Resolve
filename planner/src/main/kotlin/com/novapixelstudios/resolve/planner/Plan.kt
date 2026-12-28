@@ -23,6 +23,10 @@ data class Plan(
     val lastRings: Map<Long, LocalDateTime> = emptyMap(),
     /** Test alarms that were asked for. */
     val tests: List<LocalDateTime> = emptyList(),
+    /** Days in a row that end tonight if today is not closed. 0 when there is nothing to lose. */
+    val atRisk: Int = 0,
+    /** The last seven days of the chain, up to today. Null is a day before the first one. */
+    val week: List<LinkKind?> = emptyList(),
 ) {
     /** What rings next for each item, and for the day itself. Worked out from scratch every time. */
     fun next(now: LocalDateTime, localAt: (Long) -> LocalDateTime): List<Due> {
@@ -42,6 +46,7 @@ data class Plan(
                 val day = dayOf[date] ?: continue
                 ladder.closeDay(day, items.filter { it.day == date }, now)?.let { add(Due(it, null)) }
             }
+            if (welcomed) ladder.save(dayOf[today] ?: Day(today), items.filter { it.day == today }, now, atRisk)?.let { add(Due(it, null)) }
             if (welcomed) {
                 fun signed(date: LocalDate) = dayOf[date]?.signed == true
                 ladder.morning(now, ::signed) { hours.restsOn(it, dayOf[it]) }?.let { add(Due(it, null)) }

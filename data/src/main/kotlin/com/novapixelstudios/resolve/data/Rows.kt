@@ -1,8 +1,10 @@
 package com.novapixelstudios.resolve.data
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.novapixelstudios.resolve.planner.BigDay
 import com.novapixelstudios.resolve.planner.Counts
 import com.novapixelstudios.resolve.planner.Day
 import com.novapixelstudios.resolve.planner.Feel
@@ -14,10 +16,13 @@ import com.novapixelstudios.resolve.planner.Proof
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Reason
+import com.novapixelstudios.resolve.planner.Routine
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
+import com.novapixelstudios.resolve.planner.YearNote
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -35,6 +40,8 @@ data class GoalRow(
     val why: String,
     val year: Int,
     val state: String,
+    /** The file with the user's own voice. */
+    val voice: String? = null,
 )
 
 @Serializable
@@ -70,6 +77,9 @@ data class StepRow(
     val dueDay: Long? = null,
     val finishedDay: Long? = null,
     val stopped: Boolean,
+    @ColumnInfo(defaultValue = "SWIPE") val stop: String = "SWIPE",
+    /** The parts of a routine, one a line: "10 Read ten pages". */
+    val parts: String? = null,
 )
 
 @Serializable
@@ -83,7 +93,7 @@ data class DayRow(
 )
 
 @Serializable
-@Entity(tableName = "item", indices = [Index("day"), Index("stepId"), Index("state")])
+@Entity(tableName = "item", indices = [Index("day"), Index("stepId"), Index("state"), Index("bigDay")])
 data class ItemRow(
     @PrimaryKey(autoGenerate = true) val id: Long,
     val day: Long,
@@ -106,6 +116,9 @@ data class ItemRow(
     val addedMinutes: Int,
     val answeredAt: Long? = null,
     val tookMinutes: Int? = null,
+    @ColumnInfo(defaultValue = "SWIPE") val stop: String = "SWIPE",
+    val parts: String? = null,
+    val bigDay: Long? = null,
 )
 
 @Serializable
@@ -147,6 +160,26 @@ data class RingRow(
     val answer: String? = null,
 )
 
+/** What is kept about a year itself. */
+@Serializable
+@Entity(tableName = "year")
+data class YearRow(
+    @PrimaryKey val year: Int,
+    val letter: String,
+    val sealedAt: Long? = null,
+    val signedAt: Long? = null,
+)
+
+@Serializable
+@Entity(tableName = "bigday")
+data class BigDayRow(
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val title: String,
+    val date: Long,
+    val blocks: Int,
+    val minutes: Int,
+)
+
 // ---- to and from the planner's types
 
 internal val LocalTime.minuteOfDay: Int get() = hour * 60 + minute
@@ -159,8 +192,8 @@ internal fun daysOf(bits: Int): Set<DayOfWeek> = DayOfWeek.entries.filter { bits
 internal inline fun <reified E : Enum<E>> named(name: String?, or: E): E = enumValues<E>().firstOrNull { it.name == name } ?: or
 internal inline fun <reified E : Enum<E>> namedOrNull(name: String?): E? = enumValues<E>().firstOrNull { it.name == name }
 
-internal fun GoalRow.model() = Goal(id, title, why, year, named(state, GoalState.ACTIVE))
-internal fun Goal.row() = GoalRow(id, title, why, year, state.name)
+internal fun GoalRow.model() = Goal(id, title, why, year, named(state, GoalState.ACTIVE), voice)
+internal fun Goal.row() = GoalRow(id, title, why, year, state.name, voice)
 
 internal fun TargetRow.model() =
     Target(id, goalId, title, amount, unit, Quarter(year, quarter), dateOf(startDay), dateOf(endDay), named(state, TargetState.ACTIVE))
@@ -170,12 +203,12 @@ internal fun Target.row() =
 
 internal fun StepRow.model() = Step(
     id, targetId, title, minutes, daysOf(days), start?.let(::timeOf), must, named(level, Level.FIRM), named(proof, ProofKind.NONE), proofUnit,
-    named(counts, Counts.EACH_TIME), dateOf(fromDay), dueDay?.let(::dateOf), finishedDay?.let(::dateOf), stopped,
+    named(counts, Counts.EACH_TIME), dateOf(fromDay), dueDay?.let(::dateOf), finishedDay?.let(::dateOf), stopped, named(stop, Stop.SWIPE), Routine.read(parts),
 )
 
 internal fun Step.row() = StepRow(
     id, targetId, title, minutes, days.toBits(), start?.minuteOfDay, must, level.name, proof.name, proofUnit,
-    counts.name, from.toEpochDay(), due?.toEpochDay(), finishedOn?.toEpochDay(), stopped,
+    counts.name, from.toEpochDay(), due?.toEpochDay(), finishedOn?.toEpochDay(), stopped, stop.name, Routine.write(parts),
 )
 
 internal fun DayRow.model() = Day(dateOf(date), freeMinutes, signedAt, closedAt, rest)
@@ -184,12 +217,20 @@ internal fun Day.row() = DayRow(date.toEpochDay(), freeMinutes, signedAt, closed
 internal fun ItemRow.model() = Item(
     id, dateOf(day), title, start?.let(::timeOf), minutes, must, named(level, Level.FIRM), named(state, State.OPEN), namedOrNull<Reason>(reason), moves,
     stepId, movedFrom, movedTo, laters, callAt?.let(LocalDateTime::parse), startedAt, pausedAt, pausedMs, addedMinutes, answeredAt, tookMinutes,
+    named(stop, Stop.SWIPE), Routine.read(parts), bigDay,
 )
 
 internal fun Item.row() = ItemRow(
     id, day.toEpochDay(), title, start?.minuteOfDay, minutes, must, level.name, state.name, reason?.name, moves,
     stepId, movedFrom, movedTo, laters, callAt?.toString(), startedAt, pausedAt, pausedMs, addedMinutes, answeredAt, tookMinutes,
+    stop.name, Routine.write(parts), bigDay,
 )
 
 internal fun ProofRow.model() = Proof(itemId, number, unit, note, photo, namedOrNull<Feel>(feel))
 internal fun Proof.row() = ProofRow(itemId, number, unit, note, photo, feel?.name)
+
+internal fun YearRow.model() = YearNote(year, letter, sealedAt, signedAt)
+internal fun YearNote.row() = YearRow(year, letter, sealedAt, signedAt)
+
+internal fun BigDayRow.model() = BigDay(id, title, dateOf(date), blocks, minutes)
+internal fun BigDay.row() = BigDayRow(id, title, date.toEpochDay(), blocks, minutes)

@@ -29,6 +29,7 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 
 - `planner` never imports `android.*`. The time is passed in, never read inside.
 - `Store` is the only way to the database. A change is one transaction, goes through `Rules`, and calls `changed`, which sets the alarms again and redraws the widgets.
+- When a table changes, the version of the database goes up. `data/schemas` keeps every version, and `MigrationTest` updates a real one of the old kind. New columns in a backup need a default, so old files still open.
 - There is no dependency injection framework and no Material. `Graph` is made by hand.
 - Versions are in `gradle/libs.versions.toml`. `minSdk` 26, `targetSdk` 37.
 
@@ -43,6 +44,8 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 | Full alarm | 6 min late | `alarm_ring` | | | yes |
 | Reminder | every 30 min until the day closes | `heads_up` | | | yes |
 
+The day itself has three more: signing in the morning, closing time and every half hour after it, and the evening save. That one comes half an hour before closing time, once, and only when a chain of three days or more would end tonight and no spare link would hold it.
+
 - Only the three musts of a day can be relentless, and a must needs a start time.
 - A full alarm is three rounds, five minutes apart. A round is six rings: 12 seconds of sound, 10 of rest, at a volume of 0.5, 0.7, 0.85, then 1.
 - A call has three answers: Start, 10 min, Can't. "10 min" works twice for one item. "Can't" opens Move and Drop.
@@ -51,6 +54,19 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 - The alarm sound plays from the foreground service with `USAGE_ALARM`. Notification channels have no sound of their own, because it could never be changed.
 - **Ring first, write after.** `Alarms.rang` starts the sound before anything goes in the log, and what goes through the database there goes through `careful`. A phone that is full must never keep an alarm quiet.
 - Before the first unlock after a restart there is no database, no home screen and no widget. What is answered on the lock screen then waits in the plan file, and `replay` writes it down at the unlock.
+
+## Days in a row
+
+`planner/Chain.kt` works the chain out from the days, and nothing about it is stored.
+
+- A resolved day and a planned rest day add a link. A missed day uses up a spare link by itself, or ends the chain.
+- Every seven days earn a spare link, and two can wait. Without one, the chain is mended when every must is kept on the next two days.
+- `History` holds every day so far. It is loaded once, in `Shell.history`, and the chain, the record, the activity, the year book and the widgets read from it.
+- A light for a day is how much got done, never how much was planned.
+
+## The turn of a year
+
+On 31 December the Today page leads to the last evening, and the first time the app is open in a new year it starts with the first light, once (`seen` has `light-2027`). `YearNote` keeps the letter and the signature. A sealed letter can not be opened before 31 December: the store refuses to change it, and the page does not show it. A year is signed for three goals at most. Pages of a year that has too little in it are left out, and never filled up.
 
 ## Sound
 
@@ -79,6 +95,9 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 - `Pace` watches the frames while it moves. A phone that can not keep up switches to the flat glass by itself, and Settings → Simple glass overrules that.
 - When someone asked Android for less movement, the glass changes at once (`calm`).
 - Only a closing ring runs on a fixed time, because it has to land with the sound. Everything else is on springs, so it can be grabbed at any moment.
+- The loop has to come to rest. A page that keeps it running draws sixty pictures a second for nothing, and `LensDriverTest` checks for that.
+- A page that is built around the glass uses `Hero`: a bar, room for one picture, words, a button. On a phone that lies on its side the words are next to the picture, so everything is placed by `room.x` and `room.y`. The picture lies under the glass and is bent by it. Numbers go in `onTop`, and in an `inGlass()` style, because the glass does not grow with the text of the phone.
+- Rings of light are painted once by `RingArt` and then only copied. Small chains, also those on widgets and in notifications, are drawn by `Links`.
 
 ## Pop-ups for new users
 
@@ -91,8 +110,8 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 ```
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
-- `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --tests '*ShotsTest'`. `SIZE=+w360dp-h640dp` and `FONT=1.5` draw a small phone and large text.
-- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting and a restart. GitHub runs it on three versions of Android after every push to `main`, and keeps the pictures.
+- `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text and `PLAIN=1` the simple glass. Without `--rerun`, Gradle does not notice that one of these changed.
+- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on three versions of Android after every push to `main`, and keeps the pictures.
 - Never call a change to the alarms finished before that script passes.
 
 ## GitHub

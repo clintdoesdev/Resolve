@@ -50,4 +50,22 @@ class LensDriverTest {
         assertTrue(glass.pulled == 0f)
         assertEquals(Pull.LET_GO, pull(lifted = true))
     }
+
+    /** A loop that never sleeps draws sixty pictures a second for nothing, and empties a battery. */
+    @Test fun `it comes to rest wherever it goes`() {
+        val ways = mapOf<String, LensDriver.() -> Unit>(
+            "a page" to { come(220f, 100f) }, "a page, with a sweep" to { come(220f, 100f, arc = .4f, sweep = true) }, "the timer" to { timer(300f, .6f) },
+            "a closing ring" to { riseTo(300f, 120f, Light.LIME); closeRing(900) }, "after a pull" to { waitBelow(); step(.3f); become(220f, 100f) },
+            "the bottom" to { waitBelow() }, "a word" to { read(300f) }, "away" to { come(220f, 100f); step(.3f); hide() },
+        )
+        for ((name, go) in ways) {
+            val glass = LensDriver()
+            // A size that is not the first guess, the way every real phone has one.
+            glass.resize(360f, 640f, 24f)
+            glass.go()
+            var frames = 0
+            while (glass.busy && frames < 900) { glass.step(1 / 60f); frames++ }
+            assertTrue(frames < 600, "$name: still moving after $frames frames")
+        }
+    }
 }

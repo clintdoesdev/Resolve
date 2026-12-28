@@ -11,6 +11,8 @@ data class Goal(
     val why: String = "",
     val year: Int,
     val state: GoalState = GoalState.ACTIVE,
+    /** The file with the user's own voice, saying why. */
+    val voice: String? = null,
 )
 
 enum class GoalState { ACTIVE, LANDED, RELEASED }
@@ -60,6 +62,8 @@ data class Step(
     val due: LocalDate? = null,
     val finishedOn: LocalDate? = null,
     val stopped: Boolean = false,
+    val stop: Stop = Stop.SWIPE,
+    val parts: List<Part> = emptyList(),
 ) {
     val finished: Boolean get() = finishedOn != null
 

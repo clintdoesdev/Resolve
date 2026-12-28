@@ -371,7 +371,7 @@ fun TabTitle(title: String, end: @Composable RowScope.() -> Unit) = Row(Modifier
 fun Divider(modifier: Modifier = Modifier, color: Color = LocalLook.current.line) = Box(modifier.background(color, RectangleShape))
 
 /** A straight gradient at an angle, measured the way CSS does: 0 points up, 90 points right. */
-private class Slant(private val degrees: Float, private val stops: Array<Pair<Float, Color>>) : ShaderBrush() {
+internal class Slant(private val degrees: Float, private val stops: Array<Pair<Float, Color>>) : ShaderBrush() {
     override fun createShader(size: Size): Shader {
         val a = degrees * PI.toFloat() / 180
         val half = (abs(size.width * sin(a)) + abs(size.height * cos(a))) / 2
@@ -380,6 +380,3 @@ private class Slant(private val degrees: Float, private val stops: Array<Pair<Fl
         return LinearGradientShader(middle - way, middle + way, stops.map { it.second }, stops.map { it.first })
     }
 }
-
-val EmberCardBrush: Brush = Slant(72f, EmberCard)
-val EmberButtonBrush: Brush = Slant(145f, EmberButton)

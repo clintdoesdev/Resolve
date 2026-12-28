@@ -23,6 +23,16 @@ You can type the way you talk. "Call landlord tomorrow 10am 15 min" fills in the
 
 <br clear="right">
 
+## Days in a row
+
+Every day you close adds a link to a chain, and so does a rest day you planned. Miss one, and a spare link takes its place by itself. Seven days in a row earn a spare, and two can wait. With none left, two days with every must kept mend the chain.
+
+Activity counts what got done, never what was planned: a light for every day of the year, the hours behind it, and a chain for each goal. When a chain of three days or more would end tonight, the app says so once, half an hour before closing time.
+
+## The end of a year
+
+On the last evening RESOLVE looks back: the days you closed, the longest run, where the hours went, and what never stopped moving. You can write a letter that stays sealed until next December. After midnight you pull the sun up, choose three goals at most, and sign the new year.
+
 ## The alarm
 
 What happens when you ignore something is up to you, for each thing.
@@ -45,7 +55,7 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 | Phone | Android | Result |
 | --- | --- | --- |
-| Emulator, on every push | 8, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone |
+| Emulator, on every push | 8, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The midnight between two years |
 | Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
 
 ## Try it
@@ -70,7 +80,7 @@ Kotlin and Jetpack Compose, in five modules.
 | [`data`](data) | Room, settings and backup. The only way in is `Store`, and every change goes through the rules in one transaction. |
 | [`alarm`](alarm) | Sets one alarm for the next thing that rings and works the rest out when it fires. Survives a restart, even before the first unlock. |
 | [`design`](design) | Both themes, the glass, the sounds and the vibration. |
-| [`app`](app) | The pages, the pop-ups for new users, and four widgets. |
+| [`app`](app) | The pages, the pop-ups for new users, and seven widgets. |
 
 A few choices that shaped it:
 

@@ -42,11 +42,11 @@ class MainActivity : ComponentActivity() {
         bars(dark = true)
         if (savedInstanceState == null) asked = AppDoors.routeOf(intent)
         setContent {
-            val dark = isDark(graph)
-            LaunchedEffect(dark) { bars(dark) }
             val settings by graph.settings.flow.collectAsState()
             LaunchedEffect(settings.theme) { startScreen(settings.theme) }
             val nav = rememberNav(if (graph.settings.now.welcomed) Route.Today else Route.Welcome)
+            val dark = isDark(graph) || nav.top.night
+            LaunchedEffect(dark) { bars(dark) }
             LaunchedEffect(asked) {
                 val to = asked ?: return@LaunchedEffect
                 asked = null

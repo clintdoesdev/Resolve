@@ -33,15 +33,16 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Route
+import com.novapixelstudios.resolve.design.Bead
 import com.novapixelstudios.resolve.design.Divider
 import com.novapixelstudios.resolve.design.Dot
-import com.novapixelstudios.resolve.design.EmberCardBrush
 import com.novapixelstudios.resolve.design.Gauge
 import com.novapixelstudios.resolve.design.GlassOnEmber
 import com.novapixelstudios.resolve.design.Headline
 import com.novapixelstudios.resolve.design.Icon
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.ItemRow
+import com.novapixelstudios.resolve.design.LinkRow
 import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Look
 import com.novapixelstudios.resolve.design.RoundButton
@@ -103,7 +104,8 @@ fun TodayPage() {
             !d.signed && !(rest && list.isEmpty()) -> SignCard(shell, today)
             on != null -> NowCard(shell, on)
         }
-        if (d.signed) Progress(list)
+        YearTurns(shell)
+        if (d.signed) Progress(shell, list)
         FirstTime("ring", Guide.Ring, ready = d.signed && Guide.TOUR in settings.seen)
         FirstTime("call", Guide.Calling, ready = d.signed && on?.state == State.OPEN && on.start?.let { it <= shell.now.toLocalTime() } == true)
 
@@ -135,21 +137,32 @@ fun TodayPage() {
 private fun Head(shell: Shell, name: String) {
     val look = LocalLook.current
     val problems = remember(shell.now) { shell.graph.health.checks(shell.settings.autoStart).count { !it.ok } }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val narrow = shell.glass.width < 380
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(if (narrow) 8.dp else 12.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Row(
             Modifier.spot("you").press("Settings") { shell.nav.go(Route.Settings) },
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            Arrangement.spacedBy(if (narrow) 9.dp else 12.dp), Alignment.CenterVertically,
         ) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(look.card2), Alignment.Center) {
                 if (name.isBlank()) Icon(Icons.User, size = 21.dp) else Txt(name.trim().first().uppercase(), type(17, 560))
             }
             Column {
-                Small(Say.longDate(shell.today), lines = 1)
+                Small(if (narrow) Say.shortDay(shell.today) + " " + Say.month(shell.today.month) else Say.longDate(shell.today), lines = 1)
                 Txt(greeting(shell.now), Type.title, lines = 1)
             }
         } }
-        // With large text the words need the room, and the theme is in Settings too.
-        if (LocalDensity.current.fontScale < 1.3f) RoundButton(if (look.dark) Icons.Sun else Icons.Moon, if (look.dark) "Light theme" else "Dark theme") {
+        val run = shell.history
+        // The chain takes the place of the theme button once there is one. The theme is in Settings too.
+        if (run.first != null) Row(
+            Modifier.spot("streak").press("Your streak, ${inARow(run.chain.now)}") { shell.nav.go(Route.Streak) }.heightIn(min = 48.dp).surface(CircleShape).padding(start = 13.dp, end = 14.dp),
+            Arrangement.spacedBy(if (narrow) 5.dp else 8.dp), Alignment.CenterVertically,
+        ) {
+            // On a narrow phone the number is enough, so the date next to it stays whole.
+            if (LocalDensity.current.fontScale < 1.3f && !narrow) LinkRow(listOf(Bead.DONE, Bead.DONE), 9.5.dp) else Icon(Icons.LinkIcon, size = 15.dp, color = look.limeInk)
+            Txt("${run.chain.now}", type(16, 560, figures = true), lines = 1)
+        }
+        // With large text the words need the room.
+        else if (LocalDensity.current.fontScale < 1.3f) RoundButton(if (look.dark) Icons.Sun else Icons.Moon, if (look.dark) "Light theme" else "Dark theme") {
             shell.tick()
             shell.graph.settings.update { it.copy(theme = if (look.dark) com.novapixelstudios.resolve.data.Theme.LIGHT else com.novapixelstudios.resolve.data.Theme.DARK) }
         }
@@ -180,7 +193,7 @@ private fun LeftBehind(shell: Shell, items: List<Item>) {
 
 @Composable
 private fun EmberBox(modifier: Modifier = Modifier, glass: Float, onClick: () -> Unit, where: (Rect) -> Unit = {}, content: @Composable () -> Unit) = Box(
-    modifier.fillMaxWidth().press(scale = .985f, onClick = onClick).clip(RoundedCornerShape(32.dp)).background(EmberCardBrush),
+    modifier.fillMaxWidth().press(scale = .985f, onClick = onClick).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.cardBrush),
 ) {
     GlassOnEmber(glass, Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-30).dp).size(196.dp).onGloballyPositioned { where(it.boundsInRoot()) })
     Box(Modifier.padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 14.dp)) { content() }
@@ -253,14 +266,14 @@ private fun SignCard(shell: Shell, today: LocalDate) {
 
 /** The day as one ring, and what it is made of. */
 @Composable
-private fun Progress(items: List<Item>) {
+private fun Progress(shell: Shell, items: List<Item>) {
     val look = LocalLook.current
     val answered = items.count { it.state.answered }
     val done = items.count { it.state == State.DONE }
     val gone = answered - done
     val dropped = items.any { it.state == State.DROPPED }
-    Row(
-        Modifier.spot("ring").fillMaxWidth().surface(RoundedCornerShape(30.dp), look.slab).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp)
+    Column(Modifier.fillMaxWidth().surface(RoundedCornerShape(30.dp), look.slab).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 10.dp)) { Row(
+        Modifier.spot("ring").fillMaxWidth()
             .clearAndSetSemantics { contentDescription = "$answered of ${items.size} answered. $done done, $gone ${if (dropped) "moved or dropped" else "moved"}, ${items.size - answered} left." },
         Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
     ) {
@@ -277,6 +290,22 @@ private fun Progress(items: List<Item>) {
             }
         }
     }
+        Divider(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp), look.slabLine)
+        WeekChain(shell, partOf(items))
+    }
+}
+
+/** What the end of a year, and the first days of the next, have to offer. */
+@Composable
+private fun YearTurns(shell: Shell) {
+    val today = shell.today
+    val year = yearToSign(today) ?: return
+    val note by remember(year) { shell.store.year(year) }.live(null)
+    val n = note ?: return
+    if (today.monthValue == 12 && today.dayOfMonth == 31) {
+        val left = java.time.Duration.between(shell.now, today.plusDays(1).atStartOfDay()).seconds
+        GoRow(Icons.Moon, "The last day of ${today.year}", hoursLeft(left).replaceFirstChar { it.uppercase() } + ". Look back, and choose what is next") { shell.nav.go(Route.Eve) }
+    } else if (today.monthValue == 1 && today.dayOfMonth <= 10 && !n.signed) GoRow(Icons.Target, "Choose what $year is for", "Three goals at most, signed once") { shell.nav.go(Route.YearGoals(year)) }
 }
 
 @Composable

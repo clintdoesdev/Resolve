@@ -15,6 +15,9 @@ enum class State {
 /** What happens when an item is ignored. */
 enum class Level { QUIET, FIRM, RELENTLESS }
 
+/** What it takes to end a full alarm. */
+enum class Stop { SWIPE, STEPS, CODE, PHOTO }
+
 /** Why something was moved or dropped. */
 enum class Reason { OUT_OF_TIME, TOO_TIRED, BLOCKED, TOO_BIG, FORGOT, NOT_NEEDED, ROUGH_DAY }
 
@@ -60,6 +63,11 @@ data class Item(
     val answeredAt: Long? = null,
     /** Minutes it really took, once done. */
     val tookMinutes: Int? = null,
+    val stop: Stop = Stop.SWIPE,
+    /** The small things it is made of, when it is a routine. */
+    val parts: List<Part> = emptyList(),
+    /** The big day this prepares for. */
+    val bigDay: Long? = null,
 ) {
     val plannedMs: Long get() = (minutes + addedMinutes) * MINUTE
     val paused: Boolean get() = pausedAt != null

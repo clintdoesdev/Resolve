@@ -39,8 +39,9 @@ class RingReceiver : BroadcastReceiver() {
 /** The buttons on a notification. They work on the lock screen, without unlocking. */
 class AnswerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getLongExtra("item", -1).takeIf { it >= 0 } ?: return
         val alarms = context.alarms
+        if (intent.action == NOT_NOW) return alarms.notices.hideSave()
+        val id = intent.getLongExtra("item", -1).takeIf { it >= 0 } ?: return
         work {
             when (intent.action) {
                 START -> alarms.start(id)
@@ -60,6 +61,7 @@ class AnswerReceiver : BroadcastReceiver() {
         const val MORE = "more"
         const val PAUSE = "pause"
         const val GO_ON = "go-on"
+        const val NOT_NOW = "not-now"
     }
 }
 

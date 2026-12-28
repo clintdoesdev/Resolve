@@ -134,6 +134,7 @@ class Guide(private val shell: Shell) {
         val Calling = Tip("now", "This one is due", "Start it, or let it call again. A must keeps coming back until it has an answer. “10 min” on the notification works twice.")
         val Timing = Tip("clock", "The ring is the time left", "It keeps counting on your lock screen, so you can leave the app.")
         val Answering = Tip("answers", "One answer for each thing", "Done, moved or dropped. Nothing is left hanging, and a move is never held against you.")
+        val Sliding = Tip(null, "Slide to look back", "Every link is a day you closed. A rest day keeps the chain, and every seven days earn a spare link that holds it when you miss one.")
         val Pacing = Tip("ways", "Three honest ways out", "Do more, take longer or aim lower. Pick one and your plan changes with it.")
     }
 }

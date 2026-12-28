@@ -4,8 +4,8 @@
     python3 tools/phone_check.py resolve-preview.apk --out pictures
 
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
-the screen off, the timer, the full alarm over the lock screen, the same with battery use set to Restricted, and a restart.
-It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
+the screen off, the timer, the streak, the full alarm over the lock screen, the same with battery use set to Restricted, a
+restart, and on an emulator the midnight between two years. It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
 
 An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock. After the restart a must has to
 call and then ring in full before anyone has unlocked the phone, and be started from there. On your own phone, set the
@@ -367,8 +367,23 @@ def check(phone, apk, restart):
     phone.shot("timer")
     phone.tap("Done")
     phone.see("Resolved")
-    time.sleep(2.5)
+    phone.see("1 day in a row")
     phone.shot("resolved")
+    phone.key(4)
+
+    step("the streak")
+    phone.tap("Your streak")
+    phone.see("1 day in a row")
+    phone.see("Spare links")
+    phone.shot("streak")
+    phone.tap("Best")
+    phone.see("6 days to go")
+    phone.shot("milestones")
+    phone.key(4)
+    phone.tap("See how active you are")
+    phone.see("1 active day")
+    phone.shot("activity")
+    phone.key(4)
     phone.key(4)
 
     step("the full alarm over the lock screen")
@@ -395,7 +410,11 @@ def check(phone, apk, restart):
     phone.key(4)
     phone.key(4)
     phone.see("Nothing left")
-    phone.tap("Light theme")
+    phone.tap("Settings")
+    phone.tap("Light")
+    phone.shot("settings-light")
+    phone.key(4)
+    phone.see("Nothing left")
     phone.shot("today-light")
     phone.tap("Goals")
     phone.shot("the-year-light")
@@ -447,6 +466,59 @@ def check(phone, apk, restart):
         phone.see("Stretch")
         phone.see("Focus")
         phone.shot("after-the-restart")
+
+    if phone.emulator:
+        midnight(phone, step)
+
+
+def midnight(phone, step):
+    """Sets the clock to the last minute of the year, and is there when it ends."""
+    year = phone.clock().year if phone.clock().month > 1 else phone.clock().year - 1
+    zone = int(sh("date +%z").strip()[:3]) * 60
+    def at(moment):
+        seconds = int((moment - dt.datetime(1970, 1, 1)).total_seconds() - zone * 60)
+        sh("settings put global auto_time 0")
+        for way in ("alarm", "root"):
+            if way == "alarm":
+                sh(f"cmd alarm set-time {seconds * 1000}")
+            else:
+                adb("root")
+                time.sleep(3)
+                adb("wait-for-device", timeout=120)
+                sh(f"date @{seconds}")
+                sh("am broadcast -a android.intent.action.TIME_SET")
+            time.sleep(3)
+            if abs((phone.clock() - moment).total_seconds()) < 60:
+                return True
+        return False
+
+    if not at(dt.datetime(year, 12, 31, 23, 58, 20)):
+        print("   this Android does not let its clock be set from here, so midnight is left out")
+        return
+    step("New Year's Eve, and midnight")
+    phone.unlock()
+    sh(f"am start -W -n {MAIN}")
+    phone.see(f"The last day of {year}")
+    phone.shot("the-last-day")
+    phone.tap(f"The last day of {year}")
+    time.sleep(4)
+    # From here on something always moves, and then nothing can be found by its words.
+    phone.shot("the-last-evening")
+    phone.tap_at(phone.w / 2, phone.h - (48 + 20 + 29) * phone.dp if "threebutton" in sh("cmd overlay list | grep '\\[x\\].*navbar'") else phone.h - (24 + 20 + 29) * phone.dp)
+    time.sleep(3)
+    phone.shot("it-waits-for-midnight")
+    while phone.clock() < dt.datetime(year + 1, 1, 1, 0, 0, 4):
+        time.sleep(1)
+    for _ in range(3):
+        phone.pull("Pull up the sun", "the-sun-comes-up", after=2.5)
+        time.sleep(8)
+        if phone.look("First light"):
+            break
+    phone.see("First light")
+    phone.shot("first-light")
+    phone.tap("Open the year")
+    phone.see(f"for {year + 1}")
+    phone.shot("choose-the-year")
 
 
 def main():

@@ -185,8 +185,8 @@ fun NavBar(
             }
             Box(
                 addAt.press(addLabel, onClick = onAdd).size(if (narrow) 62.dp else 66.dp)
-                    .dropShadow(CircleShape, Shadow(30.dp, Color(0x61F2581A), offset = DpOffset(0.dp, 12.dp)))
-                    .clip(CircleShape).background(EmberButtonBrush).border(1.dp, Color.White.copy(alpha = .18f), CircleShape),
+                    .dropShadow(CircleShape, Shadow(30.dp, look.accent.glow, offset = DpOffset(0.dp, 12.dp)))
+                    .clip(CircleShape).background(look.accent.buttonBrush).border(1.dp, Color.White.copy(alpha = .18f), CircleShape),
                 Alignment.Center,
             ) { Icon(Icons.Plus, size = 26.dp, color = Color.White) }
         }
@@ -219,7 +219,7 @@ fun NoticeHost(notice: Notice?, modifier: Modifier = Modifier, onGone: () -> Uni
         if (s.action != null) Txt(
             s.action, type(15, 600),
             Modifier.clickable(role = Role.Button) { s.onAction(); onGone() }.heightIn(min = 48.dp).padding(start = 10.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
-            color = if (look.dark) EmberDeep else Look.Dark.emberInk,
+            color = if (look.dark) look.accent.deep else look.accent.ink,
         )
     }
 }

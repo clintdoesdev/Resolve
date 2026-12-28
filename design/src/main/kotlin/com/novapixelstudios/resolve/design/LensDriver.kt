@@ -55,6 +55,13 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     val lens = Lens()
     val marbles = Marbles(calm)
 
+    /** The light for what needs you now. It follows the quarter. */
+    var accent: Light = Light.EMBER
+        set(value) {
+            if (lens.light == field) light(value)
+            field = value
+        }
+
     /** The screen in dp, and how much of the bottom the system keeps for its own gesture. */
     var width = 390f; private set
     var height = 844f; private set
@@ -94,7 +101,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     // ---- the loop
 
     private fun wake() { wake.trySend(Unit) }
-    private val busy: Boolean
+    internal val busy: Boolean
         get() = held || ring != null || soft.isNotEmpty() || marbles.any ||
             (lens.visible && (!sx.still || !sy.still || !sr.still || lens.wobble > .0008f || beat))
 
@@ -126,6 +133,8 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
             lens.y = sy.at
             lens.r = max(1f, sr.at)
         }
+        // The band follows the glass, so nothing else may ease the light. It would never arrive, and the loop would never sleep.
+        if (band) BAND.forEach(soft::remove)
         val done = mutableListOf<Part>()
         for ((part, s) in soft) {
             val next = lens[part] + (s.to - lens[part]) * min(1f, dt * s.speed)
@@ -223,7 +232,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     /** Waits at the bottom of the screen. */
     fun waitBelow() {
         clear()
-        light(Light.EMBER)
+        light(accent)
         feel(130f, 18f)
         if (lens[Part.ALPHA] < .1f) {
             jump(width / 2, domeTop + domeR + 190, domeR)
@@ -250,7 +259,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     /** Holds the timer: a ring with [left] of it still lit, around the clock at [y]. */
     fun timer(y: Float, left: Float, from: Triple<Float, Float, Float>? = null) {
         clear()
-        light(Light.EMBER)
+        light(accent)
         feel(110f, 16f)
         val r = min(width * .37f, height * .2f)
         if (lens[Part.ALPHA] < .1f) {
@@ -287,6 +296,41 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         light(Light.LIME)
         ease(Part.ARC, 1f, 5f)
         shake(.05f)
+    }
+
+    /**
+     * Comes to a page that is built around it: from where it was, or up from a little below. Its light is a band inside the
+     * rim, [arc] of it lit. With [sweep] the band fills up on the way.
+     */
+    fun come(
+        y: Float, r: Float, light: Light = accent, arc: Float = 1f, glow: Float = 1f, aura: Float = .8f, haze: Float = .42f, x: Float = width / 2, sweep: Boolean = false,
+    ) {
+        clear()
+        light(light)
+        feel(115f, 17f)
+        if (lens[Part.ALPHA] < .1f) {
+            jump(x, y + 70, r * .7f)
+            set(Part.GLOW, 0f); set(Part.AURA, 0f); set(Part.HAZE, haze)
+        }
+        band = true
+        set(Part.TAPER, 0f)
+        set(Part.ARC, if (sweep) 0f else arc)
+        go(x, y, r)
+        if (sweep) ease(Part.ARC, arc, 2.6f)
+        ease(Part.ALPHA, 1f, 7f); ease(Part.HAZE, haze); ease(Part.GLOW, glow); ease(Part.AURA, aura)
+    }
+
+    /** After a full pull: it goes on to [y] as a round glass with a band of light, [arc] of it lit. */
+    fun become(y: Float, r: Float, light: Light = accent, arc: Float = 1f, glow: Float = 1f, aura: Float = .8f, haze: Float = .42f, speed: Float = 6f, x: Float = width / 2) {
+        clear()
+        light(light)
+        feel(90f, 13f)
+        go(x, y, r)
+        ease(Part.LIGHT_X, 0f, 8f); ease(Part.LIGHT_Y, 0f, 8f); ease(Part.LIGHT_RADIUS, r * .835f, 8f); ease(Part.LIGHT_WIDTH, r * .078f, 8f)
+        ease(Part.TAPER, 0f, 8f)
+        set(Part.FROM, Lens.TOP)
+        ease(Part.ARC, arc, 5f)
+        ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, haze, speed); ease(Part.GLOW, glow, speed); ease(Part.AURA, aura, speed)
     }
 
     /** Rises from below with an empty ring. The caller closes it with [closeRing]. */
@@ -422,5 +466,8 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         const val LIT = .62f
         const val ENOUGH = .42f
         const val FLICK = 550f
+
+        /** What [Lens.bandInside] sets in every frame. */
+        private val BAND = listOf(Part.LIGHT_X, Part.LIGHT_Y, Part.LIGHT_RADIUS, Part.LIGHT_WIDTH, Part.FROM, Part.TAPER)
     }
 }

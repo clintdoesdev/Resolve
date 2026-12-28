@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -82,7 +83,7 @@ fun isDark(graph: Graph): Boolean {
 
 /** The whole app in one stack: the light, the pages, the glass that bends them, and what lies on top of the glass. */
 @Composable
-fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item>) -> Unit = {}) = ResolveTheme(isDark(graph)) {
+fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item>) -> Unit = {}) = ResolveTheme(isDark(graph) || nav.top.night) {
     val scope = rememberCoroutineScope()
     val calm = LocalCalm.current
     val settings by graph.settings.flow.live(graph.settings.now)
@@ -92,7 +93,9 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
     shell.copyMusts = copyMusts
     LaunchedEffect(Unit) { glass.run() }
     LaunchedEffect(Unit) { graph.store.aims().collect { shell.aims = it; onReady() } }
+    LaunchedEffect(shell.today) { graph.store.history(shell.today).collect { shell.history = it } }
     Clock(shell)
+    FirstOpenOfTheYear(shell)
 
     CompositionLocalProvider(LocalShell provides shell, LocalClock provides graph.now) {
         BoxWithConstraints(Modifier.fillMaxSize().background(LocalLook.current.bg)) {
@@ -101,10 +104,12 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
             Place(shell)
             LensBox(glass.lens, Modifier.fillMaxSize(), plain = settings.plainGlass == true) {
                 Backdrop(moodOf(nav.top))
-                Box(Modifier.fillMaxSize().pullFade(glass)) { Pages(shell) }
+                // The first light is a page about the sky, and that stays while the sun is pulled up.
+                Box(if (nav.top == Route.FirstLight) Modifier.fillMaxSize() else Modifier.fillMaxSize().pullFade(glass)) { Pages(shell) }
                 MarbleLayer(glass)
             }
             OnTop(shell)
+            for (layer in shell.over) key(layer) { layer.content(this@BoxWithConstraints) }
             Bottom(shell, Modifier.align(Alignment.BottomCenter))
             PopUps(shell)
             NoticeHost(shell.notice, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 20.dp, vertical = 12.dp)) { shell.notice = null }
@@ -129,8 +134,9 @@ private fun Clock(shell: Shell) {
 
 private fun moodOf(page: Route): Mood = when (page) {
     is Route.Focus -> Mood.FOCUS
-    is Route.Resolved -> Mood.CALM
-    else -> Mood.BASE
+    is Route.Resolved, Route.Streak, Route.Spares, is Route.Milestones -> Mood.CALM
+    Route.FirstLight -> Mood.BLACK
+    else -> if (page.night) Mood.NIGHT else Mood.BASE
 }
 
 /** While the glass is pulled up, the page under it loses focus. */
@@ -147,13 +153,14 @@ fun Modifier.pullFade(glass: LensDriver): Modifier = graphicsLayer {
 private fun InFocus(content: @Composable () -> Unit) {
     val turn = LocalNavAnimatedContentScope.current.transition
     val calm = LocalCalm.current
-    val sharp by turn.animateFloat({
+    val focus = turn.animateFloat({
         when {
             calm -> tween(1)
             targetState == EnterExitState.Visible -> tween(460, delayMillis = 130, easing = Focus)
             else -> tween(150, easing = EaseIn)
         }
     }, label = "focus") { if (it == EnterExitState.Visible) 1f else 0f }
+    val sharp by focus
     val coming = turn.targetState == EnterExitState.Visible
     Box(
         Modifier.fillMaxSize().graphicsLayer {
@@ -163,7 +170,7 @@ private fun InFocus(content: @Composable () -> Unit) {
             renderEffect = if (blur > .5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(blur, blur, TileMode.Decal) else null
             if (coming) translationY = soft * 10.dp.toPx() else { scaleX = 1 - soft * .015f; scaleY = scaleX }
         }.then(if (coming) Modifier else Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }),
-    ) { content() }
+    ) { CompositionLocalProvider(LocalSharp provides focus) { content() } }
 }
 
 @Composable
@@ -198,11 +205,21 @@ private fun PageOf(page: Route) = when (page) {
     Route.Rough -> RoughPage()
     is Route.Add -> AddPage(page.item, page.day?.asDate, page.text)
     is Route.GoalPage -> GoalPage(page.target)
-    is Route.GoalForm -> GoalFormPage(page.target, page.goal, page.quarter)
+    is Route.GoalForm -> GoalFormPage(page.target, page.goal, page.quarter, page.year)
     is Route.StepForm -> StepFormPage(page.target, page.step)
     is Route.Review -> ReviewPage(page.target)
     Route.Week -> WeekPage()
     Route.Record -> RecordPage()
+    Route.Streak -> StreakPage()
+    Route.Activity -> ActivityPage()
+    Route.Spares -> SparesPage()
+    is Route.Milestones -> MilestonesPage(page.days)
+    Route.Eve -> EvePage()
+    Route.FirstLight -> FirstLightPage()
+    is Route.YearBook -> YearBookPage(page.year)
+    is Route.Letter -> LetterPage(page.year)
+    is Route.YearGoals -> YearGoalsPage(page.year)
+    is Route.YearSign -> YearSignPage(page.year, page.keep, page.carry, page.leave)
     Route.Settings -> SettingsPage()
     Route.DayShape -> DayShapePage()
     is Route.AlarmCheck -> AlarmCheckPage(page.first)
@@ -217,9 +234,9 @@ private fun PageOf(page: Route) = when (page) {
 private fun Place(shell: Shell) {
     val page = shell.nav.top
     LaunchedEffect(page) {
-        when (page) {
-            Route.Welcome, is Route.Focus, is Route.Resolved -> Unit
-            is Route.Sign -> shell.glass.waitBelow()
+        when {
+            page.placesGlass -> Unit
+            page is Route.Sign -> shell.glass.waitBelow()
             else -> shell.glass.hide()
         }
     }

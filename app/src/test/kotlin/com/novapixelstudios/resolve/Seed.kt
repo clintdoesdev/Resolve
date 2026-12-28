@@ -34,7 +34,7 @@ object Seed {
         val now = app.now
         val follow = store.changed
         store.changed = {}
-        graph.settings.update { it.copy(name = "Clint", welcomed = true, hours = it.hours.copy(restDays = setOf(DayOfWeek.SUNDAY)), seen = it.seen + setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways")) }
+        graph.settings.update { it.copy(name = "Clint", welcomed = true, hours = it.hours.copy(restDays = setOf(DayOfWeek.SUNDAY)), seen = it.seen + setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak")) }
 
         now.time = start.atTime(5, 0)
         val q1 = Quarter(2027, 1)
@@ -144,4 +144,51 @@ object Seed {
     }
 
     suspend fun id(app: TestApp, title: String): Long = app.graph.store.items(today).first().single { it.title == title }.id
+
+    /** A whole year behind it: 2027, seen from its last evening. It is written as a backup, because that is the fastest way in. */
+    suspend fun year(app: TestApp) {
+        val from = LocalDate.of(2027, 1, 4)
+        val last = LocalDate.of(2027, 12, 31)
+        val random = kotlin.random.Random(4)
+        val days = StringBuilder()
+        val items = StringBuilder()
+        var id = 1L
+        fun ms(d: LocalDate, h: Int, m: Int) = d.toEpochDay() * 86_400_000 + (h * 60 + m) * 60_000L
+        fun item(d: LocalDate, title: String, hour: Int, minutes: Int, must: Boolean, state: String, step: Long?, moves: Int = 0, reason: String? = null) {
+            if (items.isNotEmpty()) items.append(',')
+            val start = if (state == "DONE") ms(d, hour, 5) else null
+            items.append("""{"id":${id++},"day":${d.toEpochDay()},"title":"$title","start":${hour * 60},"minutes":$minutes,"must":$must,"level":"FIRM","state":"$state","moves":$moves,"laters":0,"pausedMs":0,"addedMinutes":0""")
+            if (step != null) items.append(""","stepId":$step""")
+            if (reason != null) items.append(""","reason":"$reason"""")
+            if (start != null) items.append(""","startedAt":$start,"answeredAt":${start + minutes * 60_000L},"tookMinutes":$minutes""") else if (state != "OPEN") items.append(""","answeredAt":${ms(d, 20, 0)}""")
+            items.append('}')
+        }
+        var d = from
+        while (d <= last) {
+            val now = d == last
+            val missed = !now && (random.nextInt(24) == 0) && !(d > LocalDate.of(2027, 5, 2) && d < LocalDate.of(2027, 6, 20))
+            if (d.dayOfWeek != DayOfWeek.SUNDAY || now) {
+                if (days.isNotEmpty()) days.append(',')
+                days.append("""{"date":${d.toEpochDay()},"freeMinutes":360,"signedAt":${ms(d, 6, 5)}${if (missed || now) "" else ""","closedAt":${ms(d, 21, 5)}"""},"rest":false}""")
+                val busy = if (d.monthValue == 10) 2 else 0
+                item(d, "Run 5 km", 6, 40, true, "DONE", 1)
+                item(d, "Case study", 9, 70 + busy * 25, true, if (random.nextInt(12) == 0) "MOVED" else "DONE", 2, reason = null)
+                item(d, "Reply to clients", 10, 30, false, "DONE", null)
+                if (random.nextInt(3) > 0) item(d, "Edit video script", 14, 60, false, if (random.nextInt(10) < 6) "MOVED" else "DONE", null, reason = "OUT_OF_TIME")
+                item(d, "Read 30 pages", 20, 45, true, if (missed || now) "OPEN" else if (random.nextInt(10) < 3) "DROPPED" else "DONE", 3, reason = if (missed || now) null else "TOO_TIRED")
+            }
+            d = d.plusDays(1)
+        }
+        item(LocalDate.of(2027, 8, 14), "Call the bank", 11, 6, false, "DONE", null, moves = 11)
+        fun goal(n: Int, title: String, amount: Int, unit: String, done: Int) = """{"id":$n,"title":"$title","why":"","year":2027,"state":"ACTIVE"}""" to
+            ("""{"id":$n,"goalId":$n,"title":"$amount $unit","amount":$amount,"unit":"$unit","year":2027,"quarter":4,"startDay":${LocalDate.of(2027, 10, 1).toEpochDay()},"endDay":${last.toEpochDay()},"state":"ACTIVE"}""" to """{"id":$n,"targetId":$n,"day":${last.toEpochDay() - 9},"amount":$done}""")
+        val goals = listOf(goal(1, "Half marathon", 36, "runs", 38), goal(2, "24 books", 6, "books", 6), goal(3, "New portfolio", 4, "case studies", 3), goal(4, "First client", 1, "clients", 1))
+        val steps = listOf(1 to "Run 5 km", 2 to "Case study", 3 to "Read 30 pages").joinToString(",") { (n, title) -> """{"id":$n,"targetId":${if (n == 2) 3 else if (n == 3) 2 else 1},"title":"$title","minutes":40,"days":127,"must":true,"level":"FIRM","proof":"NONE","counts":"EACH_TIME","fromDay":${from.toEpochDay()},"stopped":false}""" }
+        val text = """{"version":2,"savedAt":1,"settings":{"wake":360,"sleep":1380,"close":1260,"restDays":64,"freeMinutes":360,"theme":"DARK","sound":true,"vibrate":true,"name":"Clint","wakeAlarm":false,"plainAlarm":false},
+            "goals":[${goals.joinToString(",") { it.first }}],"targets":[${goals.joinToString(",") { it.second.first }}],"gains":[${goals.joinToString(",") { it.second.second }}],"steps":[$steps],"days":[$days],"items":[$items]}"""
+        app.now.time = last.atTime(19, 48, 8)
+        val zip = java.io.ByteArrayOutputStream().also { out -> java.util.zip.ZipOutputStream(out).use { it.putNextEntry(java.util.zip.ZipEntry("data.json")); it.write(text.toByteArray()); it.closeEntry() } }
+        app.graph.backups.restore(zip.toByteArray().inputStream())
+        app.graph.settings.update { it.copy(seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak")) }
+    }
 }

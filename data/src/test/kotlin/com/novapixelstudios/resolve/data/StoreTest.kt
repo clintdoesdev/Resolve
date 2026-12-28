@@ -222,7 +222,10 @@ class StoreTest {
 
     @Test
     fun `everything survives a backup, and photos too`() = runBlocking {
-        val goal = store.save(Goal(title = "24 books", why = "Because", year = 2027))
+        val goal = store.save(Goal(title = "24 books", why = "Because", year = 2027, voice = "v1.m4a"))
+        File(Backups.voiceFolder(context).apply { mkdirs() }, "v1.m4a").writeText("voice")
+        store.writeLetter(2027, "Rest first.", seal = true)
+        store.save(com.novapixelstudios.resolve.planner.BigDay(title = "Exam", date = wednesday))
         val target = store.save(Target(goalId = goal, title = "Six books", amount = 6.0, unit = "books", quarter = Quarter(2027, 1)))
         store.save(Step(targetId = target, title = "Read", from = tuesday, start = LocalTime.of(19, 0)))
         val (a) = signed(item("Read", 19))
@@ -233,6 +236,7 @@ class StoreTest {
 
         val file = ByteArrayOutputStream().also { Backups(context, store).save(it) }.toByteArray()
         File(Backups.photoFolder(context), "p1.jpg").delete()
+        File(Backups.voiceFolder(context), "v1.m4a").delete()
         settings.update { it.copy(name = "", freeMinutes = 360) }
 
         store.close(); open()
@@ -243,8 +247,24 @@ class StoreTest {
         assertEquals("Six books", store.aims().first().single().target.title)
         assertEquals(LocalTime.of(19, 0), store.aims().first().single().steps.single().start)
         assertEquals("picture", File(Backups.photoFolder(context), "p1.jpg").readText())
+        assertEquals("voice", File(Backups.voiceFolder(context), "v1.m4a").readText())
+        assertEquals("Rest first.", store.year(2027).first().letter)
+        assertEquals("Exam", store.bigDays().first().single().title)
         assertEquals("Clinton" to 300, settings.now.name to settings.now.freeMinutes)
         assertTrue(store.day(tuesday).first().closed)
+    }
+
+    @Test
+    fun `a backup of the first version still opens`() = runBlocking {
+        val old = """{"version":1,"savedAt":5,"settings":{"wake":360,"sleep":1350,"close":1260,"restDays":64,"freeMinutes":300,"theme":"DARK","sound":true,"vibrate":true,"name":"C","wakeAlarm":false,"plainAlarm":false},
+            "goals":[{"id":1,"title":"Run","why":"","year":2027,"state":"ACTIVE"}],
+            "steps":[{"id":1,"title":"Run 5 km","minutes":40,"days":42,"must":true,"level":"FIRM","proof":"NONE","counts":"EACH_TIME","fromDay":20000,"stopped":false}],
+            "items":[{"id":3,"day":${tuesday.toEpochDay()},"title":"Run 5 km","minutes":40,"must":true,"level":"FIRM","state":"OPEN","moves":0,"laters":0,"pausedMs":0,"addedMinutes":0}]}"""
+        val file = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { it.putNextEntry(ZipEntry("data.json")); it.write(old.toByteArray()); it.closeEntry() } }.toByteArray()
+        assertEquals(1, Backups(context, store).restore(ByteArrayInputStream(file)).items)
+        assertEquals("Run 5 km", store.items(tuesday).first().single().title)
+        assertTrue(settings.now.eveningSave)
+        assertEquals("Run", store.goals().first().single().title)
     }
 
     @Test
@@ -336,5 +356,87 @@ class StoreTest {
         assertEquals(2028, new.goal.year)
         assertEquals("Half marathon", new.goal.title)
         assertEquals(Quarter(2028, 1), new.target.quarter)
+    }
+
+    @Test
+    fun `days in a row come from the days themselves`() = runBlocking {
+        suspend fun close(day: LocalDate, title: String = "Read") {
+            now.time = day.atTime(6, 0)
+            store.sign(day, listOf(Item(day = day, title = title, start = LocalTime.of(9, 0), must = true)))
+            store.done(store.items(day).first().single().id)
+        }
+        for (i in 0L..4L) close(tuesday.plusDays(i))
+        val sunday = tuesday.plusDays(5)
+        now.time = sunday.atTime(8, 0)
+        val history = store.history(sunday).first()
+        assertEquals(5, history.chain.now)
+        assertEquals(5, history.total(tuesday, sunday).kept)
+        // Nothing is signed on Sunday, so the chain is at risk tonight. With the switch off, or rest planned, it is not.
+        settings.update { it.copy(welcomed = true) }
+        assertEquals(5, store.plan().atRisk)
+        assertTrue(store.plan().next(now.local(), now::localAt).any { it.ring.stage == Stage.SAVE })
+        settings.update { it.copy(eveningSave = false) }
+        assertEquals(0, store.plan().atRisk)
+        settings.update { it.copy(eveningSave = true) }
+        close(sunday); close(sunday.plusDays(1))
+        // Seven days earn a spare link, and it would hold the chain.
+        assertEquals(1, store.history(sunday.plusDays(1)).first().chain.spares)
+        assertEquals(0, store.plan().atRisk)
+        assertEquals(7, store.doneBetween(tuesday.atStartOfDay(), sunday.plusDays(1).atTime(23, 0)).first())
+    }
+
+    @Test
+    fun `a letter is sealed once`() = runBlocking<Unit> {
+        store.writeLetter(2027, "By now the race is run.")
+        store.writeLetter(2027, "By now the race is run. Rest a week.")
+        assertFalse(store.year(2027).first().sealed)
+        assertFailsWith<RuleBroken> { store.writeLetter(2028, " ", seal = true) }
+        store.writeLetter(2027, "By now the race is run. Rest a week.", seal = true)
+        val note = store.year(2027).first()
+        assertTrue(note.sealed)
+        assertFalse(note.opensToday(LocalDate.of(2027, 12, 30)))
+        assertTrue(note.opensToday(LocalDate.of(2027, 12, 31)))
+        assertFailsWith<RuleBroken> { store.writeLetter(2027, "Something else") }
+    }
+
+    @Test
+    fun `signing a year carries goals over and lets others go`() = runBlocking {
+        val q4 = Quarter(2026, 4)
+        now.time = LocalDate.of(2026, 12, 31).atTime(20, 0)
+        val books = store.plant(Goal(title = "24 books", year = 2026), Target(goalId = 0, title = "Six books", amount = 6.0, unit = "books", quarter = q4), Step(title = "Read", from = q4.start))
+        store.addGain(books, 4.0)
+        val done = store.plant(Goal(title = "Run", year = 2026), Target(goalId = 0, title = "36 runs", amount = 36.0, unit = "runs", quarter = q4))
+        store.addGain(done, 40.0)
+        val video = store.plant(Goal(title = "50 videos", year = 2027), Target(goalId = 0, title = "13 videos", amount = 13.0, unit = "videos", quarter = Quarter(2027, 1)), Step(title = "Film", from = Quarter(2027, 1).start))
+        val aims = store.aims().first()
+        val ids = aims.associate { it.target.id to it.goal.id }
+        store.signYear(2027, carry = listOf(ids.getValue(books), ids.getValue(done)), leave = listOf(ids.getValue(video)))
+        val after = store.aims().first()
+        assertTrue(store.year(2027).first().signed)
+        val new = after.filter { it.goal.year == 2027 && it.goal.state == com.novapixelstudios.resolve.planner.GoalState.ACTIVE }
+        assertEquals(listOf("24 books" to 2.0, "Run" to 36.0), new.map { it.goal.title to it.target.amount })
+        assertEquals(LocalDate.of(2027, 1, 1), new.first().target.start)
+        assertEquals("Read", new.first().steps.single().title)
+        assertEquals(TargetState.ROLLED_OVER, after.single { it.target.id == books }.target.state)
+        assertEquals(TargetState.LANDED, after.single { it.target.id == done }.target.state)
+        assertTrue(after.single { it.target.id == video }.steps.single().stopped)
+        // Signing again changes nothing: the goals are there already.
+        store.signYear(2027, carry = listOf(ids.getValue(books)), leave = emptyList())
+        assertEquals(2, store.goals().first().count { it.year == 2027 && it.state == com.novapixelstudios.resolve.planner.GoalState.ACTIVE })
+    }
+
+    @Test
+    fun `work for a big day finds its own days`() = runBlocking {
+        val id = store.save(com.novapixelstudios.resolve.planner.BigDay(title = "Networks exam", date = tuesday.plusDays(10), blocks = 4, minutes = 90))
+        val days = store.prepare(id)
+        assertEquals(4, days.size)
+        assertEquals(4, store.prep().first().getValue(id).size)
+        // Asked again, there is nothing to add. One that was dropped is planned again.
+        assertEquals(emptyList(), store.prepare(id))
+        store.drop(store.prep().first().getValue(id).first().id, Reason.FORGOT)
+        assertEquals(1, store.prepare(id).size)
+        store.deleteBigDay(id)
+        assertTrue(store.bigDays().first().isEmpty())
+        assertTrue(store.prep().first().isEmpty())
     }
 }

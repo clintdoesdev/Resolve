@@ -268,6 +268,7 @@ class Alarms(
             get() = item?.let { "item-${it.id}" } ?: when (ring.stage) {
                 Stage.CLOSE_DAY -> "close-${ring.at.toLocalDate()}"
                 Stage.WAKE -> "wake"
+                Stage.SAVE -> "save"
                 else -> "test"
             }
 

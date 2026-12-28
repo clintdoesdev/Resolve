@@ -32,6 +32,28 @@ internal object Pictures {
         return picture
     }
 
+    /** The last 39 days as lights, three lines of 13. */
+    fun lights(g: Glimpse): Bitmap {
+        val step = 30f
+        val r = 11f
+        val picture = createBitmap((13 * step).toInt(), (3 * step).toInt())
+        val c = Canvas(picture)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 39) {
+            val date = g.today.minusDays(38L - i)
+            val light = g.history.work(date)?.light ?: 0f
+            p.color = when {
+                date == g.today && light > 0 -> g.look.ember.toArgb()
+                light > 0 -> g.look.lime.copy(alpha = light).toArgb()
+                else -> over(g.look)
+            }
+            val rest = light == 0f && g.history.ends[date] == DayEnd.REST
+            if (rest) p.color = g.look.ink3.toArgb()
+            c.drawCircle(i % 13 * step + step / 2, i / 13 * step + step / 2, if (rest) r * .4f else r, p)
+        }
+        return picture
+    }
+
     /** One bar for each week. A week is lime when every day it had is resolved or was for rest. */
     fun weeks(g: Glimpse): Bitmap {
         val gap = 18

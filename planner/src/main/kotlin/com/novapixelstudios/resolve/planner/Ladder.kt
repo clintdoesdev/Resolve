@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit
 
 /** One step on the alert ladder. */
 enum class Stage {
-    WAKE, HEADS_UP, CALL, CALL_AGAIN, THIRD_CALL, FULL_ALARM, REMINDER, TIME_UP, CLOSE_DAY, TEST;
+    WAKE, HEADS_UP, CALL, CALL_AGAIN, THIRD_CALL, FULL_ALARM, REMINDER, TIME_UP, SAVE, CLOSE_DAY, TEST;
 
     /** These take over the screen. */
     val takesOver: Boolean get() = this == FULL_ALARM || this == WAKE || this == TEST
@@ -109,6 +109,16 @@ class Ladder(private val hours: Hours, private val wakeAlarm: Boolean = false) {
         }
     }
 
+    /**
+     * Half an hour before closing time, once, when a chain of [run] days would end tonight. A short chain is not worth it,
+     * and one that a spare link would hold is not in danger: the caller passes 0 for that.
+     */
+    fun save(day: Day, items: List<Item>, now: LocalDateTime, run: Int): Ring? {
+        if (run < WORTH_SAVING || day.closed || hours.restsOn(day.date, day) || (day.signed && Rules.canClose(items))) return null
+        val at = closing(day.date.atStartOfDay()).minusMinutes(REMIND)
+        return if (at > now && hours.awakeAt(at.toLocalTime())) Ring(null, Stage.SAVE, at, loud = hours.loudAt(at, day)) else null
+    }
+
     /** The first alert of a morning: a real alarm if that is switched on, a quiet note to sign the day if not. */
     fun morning(now: LocalDateTime, isSigned: (java.time.LocalDate) -> Boolean, isRest: (java.time.LocalDate) -> Boolean): Ring? {
         for (ahead in 0L..7L) {
@@ -133,6 +143,9 @@ class Ladder(private val hours: Hours, private val wakeAlarm: Boolean = false) {
         const val ROUND = 2L
         const val GAP = 5L
         const val REMIND = 30L
+
+        /** Days in a row before an evening alert is worth it. */
+        const val WORTH_SAVING = 3
 
         /** Six rings in a round: twelve seconds of sound and ten of rest. The volume climbs with each. */
         const val RINGS = 6

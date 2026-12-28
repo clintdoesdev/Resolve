@@ -40,11 +40,27 @@ sealed interface Route : NavKey {
     @Serializable data class GoalPage(val target: Long) : Route
 
     /** A new goal, a change to one, or with [goal] one more quarter for a goal that is there. */
-    @Serializable data class GoalForm(val target: Long? = null, val goal: Long? = null, val quarter: Int? = null) : Route
+    @Serializable data class GoalForm(val target: Long? = null, val goal: Long? = null, val quarter: Int? = null, val year: Int? = null) : Route
     @Serializable data class StepForm(val target: Long? = null, val step: Long? = null) : Route
     @Serializable data class Review(val target: Long) : Route
     @Serializable data object Week : Route
     @Serializable data object Record : Route
+
+    // the chain
+    @Serializable data object Streak : Route
+    @Serializable data object Activity : Route
+    @Serializable data object Spares : Route
+    @Serializable data class Milestones(val days: Int? = null) : Route
+
+    // the last day of a year, and the first ones of the next
+    @Serializable data object Eve : Route
+    @Serializable data object FirstLight : Route
+    @Serializable data class YearBook(val year: Int) : Route
+    @Serializable data class Letter(val year: Int) : Route
+    @Serializable data class YearGoals(val year: Int) : Route
+
+    /** The goals a year keeps, the ones that come along from the year before, and the ones it lets go. */
+    @Serializable data class YearSign(val year: Int, val keep: List<Long>, val carry: List<Long>, val leave: List<Long>) : Route
 
     // settings
     @Serializable data object Settings : Route
@@ -54,6 +70,20 @@ sealed interface Route : NavKey {
     @Serializable data object Sounds : Route
     @Serializable data object BackupPage : Route
     @Serializable data object About : Route
+
+    /** These pages move the glass themselves. */
+    val placesGlass: Boolean
+        get() = when (this) {
+            Welcome, is Focus, is Resolved, Streak, is Milestones, Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign -> true
+            else -> false
+        }
+
+    /** The turn of a year happens at night, also for someone who uses the light theme. */
+    val night: Boolean
+        get() = when (this) {
+            Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign -> true
+            else -> false
+        }
 
     companion object {
         val tabs = listOf(Today, Calendar, Goals, Insights)

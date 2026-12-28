@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import com.novapixelstudios.resolve.design.LensDriver
 import com.novapixelstudios.resolve.design.Notice
 import com.novapixelstudios.resolve.design.SoundKit
 import com.novapixelstudios.resolve.guide.Guide
+import com.novapixelstudios.resolve.planner.History
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.RuleBroken
 import com.novapixelstudios.resolve.planner.Step
@@ -48,6 +50,13 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
     /** Every target, loaded once and shared, because half of the pages name a goal. */
     var aims: List<Aim> by mutableStateOf(emptyList())
         internal set
+
+    /** How every day went so far. The chain, the record and the year all read from it. */
+    var history: History by mutableStateOf(History.empty(graph.now.today()))
+        internal set
+
+    /** What the page on top draws over the glass. */
+    internal val over = mutableStateListOf<Over>()
 
     var notice: Notice? by mutableStateOf(null)
         internal set

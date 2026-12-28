@@ -331,4 +331,31 @@ class AlarmsTest {
         alarms.start(item.id)
         assertEquals(Stage.TIME_UP, waiting().first().first)
     }
+
+    @Test
+    fun `a chain that would end tonight gets one word before closing time`() = runBlocking<Unit> {
+        settings.update { it.copy(welcomed = true) }
+        for (i in 4L downTo 1L) {
+            val d = tuesday.minusDays(i)
+            now.time = d.atTime(8, 0)
+            store.sign(d, listOf(Item(day = d, title = "Read")))
+            store.done(store.items(d).first().single().id)
+        }
+        at(7)
+        val (read) = day(Item(day = tuesday, title = "Read"), Item(day = tuesday, title = "Pay the bill"))
+        assertTrue(Stage.SAVE to LocalTime.of(20, 30) in waiting())
+        at(20, 30)
+        soundForbidden = true
+        ring()
+        fun shown() = notices.allNotifications.filter { it.extras.getString("android.title") == "4 days end at midnight" }
+        val notice = shown().single()
+        assertEquals("Two things left to answer", notice.extras.getString("android.text"))
+        assertEquals(listOf("Close the day", "At 21:00"), notice.actions.map { it.title.toString() })
+        // Once is enough: what comes next is closing time.
+        assertEquals(listOf(Stage.CLOSE_DAY), waiting().map { it.first }.filter { it == Stage.SAVE || it == Stage.CLOSE_DAY })
+        // When everything has its answer, it is gone.
+        store.items(tuesday).first().forEach { store.done(it.id) }
+        assertTrue(shown().isEmpty())
+        assertTrue(read.id > 0)
+    }
 }

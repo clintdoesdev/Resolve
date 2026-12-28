@@ -84,6 +84,39 @@
                 android:resource="@xml/widget_ring" />
         </receiver>
         <receiver
+            android:name=".widgets.ChainReceiver"
+            android:exported="false"
+            android:label="@string/widget_chain">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_chain" />
+        </receiver>
+        <receiver
+            android:name=".widgets.StreakReceiver"
+            android:exported="false"
+            android:label="@string/widget_streak">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_streak" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ActiveReceiver"
+            android:exported="false"
+            android:label="@string/widget_active">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_active" />
+        </receiver>
+        <receiver
             android:name=".widgets.YearReceiver"
             android:exported="false"
             android:label="@string/widget_year">

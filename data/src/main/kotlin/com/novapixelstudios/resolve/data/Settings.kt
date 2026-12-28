@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.novapixelstudios.resolve.planner.Hours
+import com.novapixelstudios.resolve.planner.Jar
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,13 @@ data class Settings(
     val seen: Set<String> = emptySet(),
     /** The user says that "auto start" is on. Android has no way to look it up. */
     val autoStart: Boolean = false,
+    /** Half an hour before closing time, once, when a chain of days would end. */
+    val eveningSave: Boolean = true,
+    /** The quarter whose light the app always has. Without one, the light changes with the quarter. */
+    val light: Int? = null,
+    val jar: Jar = Jar(),
+    /** The code that ends an alarm, for items that ask for it. */
+    val stopCode: String? = null,
 )
 
 /**
@@ -83,6 +91,13 @@ class SettingsStore(context: Context) {
             reviewed = prefs.getLong("reviewed", -1).takeIf { it >= 0 }?.let(::dateOf),
             seen = prefs.getStringSet("seen", emptySet()).orEmpty().toSet(),
             autoStart = prefs.getBoolean("autoStart", false),
+            eveningSave = prefs.getBoolean("eveningSave", base.eveningSave),
+            light = prefs.getInt("light", 0).takeIf { it in 1..4 },
+            jar = Jar(
+                on = prefs.getBoolean("jarOn", false), each = prefs.getInt("jarEach", base.jar.each), currency = prefs.getString("jarCurrency", null) ?: base.jar.currency,
+                to = prefs.getString("jarTo", null).orEmpty(), since = prefs.getLong("jarSince", -1).takeIf { it >= 0 }?.let(::dateOf),
+            ),
+            stopCode = prefs.getString("stopCode", null),
         )
     }
 
@@ -106,6 +121,14 @@ class SettingsStore(context: Context) {
         putLong("reviewed", s.reviewed?.toEpochDay() ?: -1)
         putStringSet("seen", s.seen)
         putBoolean("autoStart", s.autoStart)
+        putBoolean("eveningSave", s.eveningSave)
+        putInt("light", s.light ?: 0)
+        putBoolean("jarOn", s.jar.on)
+        putInt("jarEach", s.jar.each)
+        putString("jarCurrency", s.jar.currency)
+        putString("jarTo", s.jar.to)
+        putLong("jarSince", s.jar.since?.toEpochDay() ?: -1)
+        putString("stopCode", s.stopCode)
     }
 }
 
@@ -114,14 +137,19 @@ class SettingsStore(context: Context) {
 internal data class SettingsRow(
     val wake: Int, val sleep: Int, val close: Int, val restDays: Int, val freeMinutes: Int,
     val theme: String, val sound: Boolean, val vibrate: Boolean, val name: String, val wakeAlarm: Boolean, val plainAlarm: Boolean,
+    // Since version 2. Older files do not have them.
+    val eveningSave: Boolean = true, val light: Int? = null, val stopCode: String? = null,
+    val jarOn: Boolean = false, val jarEach: Int = 1000, val jarCurrency: String = "₦", val jarTo: String = "", val jarSince: Long? = null,
 )
 
 internal fun Settings.row() = SettingsRow(
     hours.wake.minuteOfDay, hours.sleep.minuteOfDay, hours.close.minuteOfDay, hours.restDays.toBits(), freeMinutes,
     theme.name, sound, vibrate, name, wakeAlarm, plainAlarm,
+    eveningSave, light, stopCode, jar.on, jar.each, jar.currency, jar.to, jar.since?.toEpochDay(),
 )
 
 internal fun SettingsRow.over(s: Settings) = s.copy(
     hours = Hours(timeOf(wake), timeOf(sleep), timeOf(close), daysOf(restDays)), freeMinutes = freeMinutes, theme = named(theme, Theme.DARK),
     sound = sound, vibrate = vibrate, name = name, wakeAlarm = wakeAlarm, plainAlarm = plainAlarm, welcomed = true,
+    eveningSave = eveningSave, light = light, stopCode = stopCode, jar = Jar(jarOn, jarEach, jarCurrency, jarTo, jarSince?.let(::dateOf)),
 )

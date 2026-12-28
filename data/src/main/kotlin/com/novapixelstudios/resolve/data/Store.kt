@@ -2,13 +2,17 @@ package com.novapixelstudios.resolve.data
 
 import android.content.Context
 import androidx.room3.withWriteTransaction
+import com.novapixelstudios.resolve.planner.BigDay
 import com.novapixelstudios.resolve.planner.Counts
 import com.novapixelstudios.resolve.planner.Day
+import com.novapixelstudios.resolve.planner.DayWork
 import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.GoalState
+import com.novapixelstudios.resolve.planner.History
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Pace
 import com.novapixelstudios.resolve.planner.Plan
+import com.novapixelstudios.resolve.planner.Prep
 import com.novapixelstudios.resolve.planner.Proof
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Reason
@@ -24,10 +28,13 @@ import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
 import com.novapixelstudios.resolve.planner.Way
+import com.novapixelstudios.resolve.planner.YearNote
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** A target with everything a screen needs to talk about it. */
@@ -65,6 +72,21 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     fun leftOpen(before: LocalDate): Flow<List<Item>> = t.leftOpen(before.toEpochDay()).map { rows -> rows.map { it.model() } }
     fun running(): Flow<Item?> = t.watchRunning().map { it?.model() }
     fun firstSigned(): Flow<LocalDate?> = t.firstSigned().map { it?.let(::dateOf) }
+
+    /** How every day went, up to [today]. */
+    fun history(today: LocalDate): Flow<History> =
+        combine(t.firstSigned(), t.days(0, today.toEpochDay()), t.work(today.toEpochDay()), settings.flow.map { it.hours }.distinctUntilChanged()) { first, days, work, hours ->
+            History(today, first?.let(::dateOf)?.takeIf { it <= today }, days.map { it.model() }, work.map { DayWork(dateOf(it.day), it.items, it.open, it.done, it.minutes, it.musts, it.kept) }, hours)
+        }
+
+    /** The days on which each step was done, one for every time. */
+    fun did(): Flow<Map<Long, List<LocalDate>>> = t.did().map { rows -> rows.groupBy({ it.stepId }, { dateOf(it.day) }) }
+    fun doneBetween(from: LocalDateTime, to: LocalDateTime): Flow<Int> = t.doneBetween(now.msAt(from), now.msAt(to))
+    fun year(year: Int): Flow<YearNote> = t.year(year).map { it?.model() ?: YearNote(year) }
+    fun bigDays(): Flow<List<BigDay>> = t.bigDays().map { rows -> rows.map { it.model() } }
+
+    /** Everything that prepares for a big day, by its id. */
+    fun prep(): Flow<Map<Long, List<Item>>> = t.prep().map { rows -> rows.map { it.model() }.groupBy { it.bigDay!! } }
     fun goals(): Flow<List<Goal>> = t.goals().map { rows -> rows.map { it.model() } }
     fun steps(): Flow<List<Step>> = t.steps().map { rows -> rows.map { it.model() } }
     fun proof(itemId: Long): Flow<Proof?> = t.proof(itemId).map { it?.model() }
@@ -348,6 +370,82 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         t.deleteGoal(id)
     }
 
+    // ---- the year
+
+    private suspend fun yearOf(year: Int) = t.oneYear(year)?.model() ?: YearNote(year)
+
+    /** Keeps the letter to the last day of [year]. Once it is sealed, nobody changes it. */
+    suspend fun writeLetter(year: Int, text: String, seal: Boolean = false) = write {
+        val note = yearOf(year)
+        if (note.sealed) throw RuleBroken("This letter is sealed")
+        if (seal && text.isBlank()) throw RuleBroken("An empty letter needs no seal")
+        t.put(note.copy(letter = text, sealedAt = if (seal) now.ms() else null).row())
+    }
+
+    /**
+     * Signs a year with the goals it is for. [carry] are goals of an earlier year that come along, and [leave] are goals of
+     * this one that it is not about after all: they stop, and stay in the record.
+     */
+    suspend fun signYear(year: Int, carry: List<Long>, leave: List<Long>) = write {
+        leave.forEach { release(it) }
+        carry.forEach { id ->
+            val old = t.goal(id)?.model() ?: return@forEach
+            if (old.year < year) carryOver(old, year)
+        }
+        t.put(yearOf(year).copy(signedAt = now.ms()).row())
+    }
+
+    private suspend fun release(goalId: Long) {
+        val goal = t.goal(goalId) ?: return
+        t.put(goal.copy(state = GoalState.RELEASED.name))
+        t.allTargets().filter { it.goalId == goalId && it.state == TargetState.ACTIVE.name }.forEach { target ->
+            t.put(target.copy(state = TargetState.RELEASED.name))
+            t.allSteps().filter { it.targetId == target.id }.forEach { t.put(it.copy(stopped = true)) }
+        }
+    }
+
+    /** A goal goes on in a new year: what is left of its last target rolls over, and one that landed starts again with the same number. */
+    private suspend fun carryOver(goal: Goal, year: Int): Long? {
+        if (t.allGoals().any { it.year == year && it.title == goal.title && it.state == GoalState.ACTIVE.name }) return null
+        val last = t.allTargets().map { it.model() }.filter { it.goalId == goal.id }.maxByOrNull { it.quarter }
+        val goalId = put(goal.copy(id = 0, year = year, state = GoalState.ACTIVE))
+        if (last == null) return goalId
+        val left = last.amount - t.allGains().filter { it.targetId == last.id }.sumOf { it.amount }
+        val amount = if (left > 0) left else last.amount
+        if (last.state == TargetState.ACTIVE) t.put(last.copy(state = if (left > 0) TargetState.ROLLED_OVER else TargetState.LANDED).row())
+        val quarter = Quarter(year, 1)
+        val id = put(Target(goalId = goalId, title = if (amount == last.amount) last.title else Say.amount(amount, last.unit), amount = amount, unit = last.unit, quarter = quarter, start = maxOf(quarter.start, minOf(now.today(), quarter.end))))
+        hand(last.id, id)
+        return goalId
+    }
+
+    // ---- big days
+
+    suspend fun save(day: BigDay): Long = write { t.put(day.row()).takeIf { it > 0 } ?: day.id }
+
+    /** What was planned for it on days that are not signed goes with it. The rest stays, without the link. */
+    suspend fun deleteBigDay(id: Long) = write {
+        t.prepOf(id).map { it.model() }.forEach { item ->
+            if (item.state == State.OPEN && Rules.canRemove(dayOf(item.day))) t.deleteItem(item.id) else t.update(item.copy(bigDay = null).row())
+        }
+        t.deleteBigDay(id)
+    }
+
+    /** Puts work for a big day on the days that have room, until [BigDay.blocks] of them are planned or done. Returns the days it used. */
+    suspend fun prepare(id: Long): List<LocalDate> = write {
+        val day = t.bigDay(id)?.model() ?: throw RuleBroken("This day is gone")
+        val today = now.today()
+        val there = t.prepOf(id).map { it.model() }.count { it.state != State.MOVED && it.state != State.DROPPED }
+        val load = t.openBetween(today.toEpochDay(), day.date.toEpochDay()).groupBy { it.day }.mapValues { (_, items) -> items.sumOf { it.minutes } }
+        val hours = settings.now.hours
+        val rests = t.allDays().filter { it.rest }.map { dateOf(it.date) }.toSet()
+        Prep.spread(day, day.blocks - there, today, { load[it.toEpochDay()] ?: 0 }, { it in rests || hours.restsOn(it) }).onEach { date ->
+            val on = dayOf(date)
+            if (on.closed) t.put(on.copy(closedAt = null).row())
+            t.add(Item(day = date, title = day.prep, minutes = day.minutes, bigDay = id).row())
+        }
+    }
+
     // ---- alerts
 
     /** What the alarms need for the next [ahead] days. */
@@ -355,6 +453,7 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         val s = settings.now
         val today = now.today()
         val items = t.openBetween(today.minusDays(1).toEpochDay(), today.plusDays(ahead).toEpochDay()).map { it.model() }
+        val chain = if (s.eveningSave) history(today).first().chain else null
         return Plan(
             hours = s.hours,
             wakeAlarm = s.wakeAlarm,
@@ -363,6 +462,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
             items = items,
             lastRings = items.mapNotNull { item -> t.lastRing(item.id)?.let { item.id to now.localAt(it) } }.toMap(),
             tests = tests,
+            // With a spare link the chain holds, so there is nothing to save.
+            atRisk = chain?.takeIf { it.spares == 0 }?.now ?: 0,
+            week = (6L downTo 0L).map { chain?.on(today.minusDays(it))?.kind },
         )
     }
 
@@ -390,14 +492,16 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     internal suspend fun export() = Backup(
         version = Backup.VERSION, savedAt = now.ms(), settings = settings.now.row(),
         goals = t.allGoals(), targets = t.allTargets(), steps = t.allSteps(), days = t.allDays(), items = t.allItems(),
-        proofs = t.allProofs(), gains = t.allGains(), rings = t.allRings(),
+        proofs = t.allProofs(), gains = t.allGains(), rings = t.allRings(), years = t.allYears(), bigDays = t.allBigDays(),
     )
 
     internal suspend fun restore(b: Backup) {
         write {
             t.clearGoals(); t.clearTargets(); t.clearSteps(); t.clearDays(); t.clearItems(); t.clearProofs(); t.clearGains(); t.clearRings()
+            t.clearYears(); t.clearBigDays()
             t.restoreGoals(b.goals); t.restoreTargets(b.targets); t.restoreSteps(b.steps); t.restoreDays(b.days); t.restoreItems(b.items)
             t.restoreProofs(b.proofs); t.restoreGains(b.gains); t.restoreRings(b.rings)
+            t.restoreYears(b.years); t.restoreBigDays(b.bigDays)
         }
         settings.update { b.settings.over(it) }
         changed()

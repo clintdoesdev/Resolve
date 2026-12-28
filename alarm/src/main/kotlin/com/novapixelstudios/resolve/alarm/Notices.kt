@@ -6,16 +6,27 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.createBitmap
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.SavedPlan
+import com.novapixelstudios.resolve.design.Bead
+import com.novapixelstudios.resolve.design.ChainInk
+import com.novapixelstudios.resolve.design.Links
+import com.novapixelstudios.resolve.design.Look
+import com.novapixelstudios.resolve.design.handFont
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.LinkKind
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Say as Words
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import java.time.LocalDate
 
 /**
  * Everything RESOLVE puts in the notification shade.
@@ -53,6 +64,7 @@ class Notices(private val context: Context, private val now: Now, private val do
             ring.itemId != null -> null
             ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
             ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over))
+            ring.stage == Stage.SAVE -> Triple(THE_DAY, SAVE, save(ring, saved, over))
             else -> Triple(THE_DAY, 3, test(ring))
         }
     }
@@ -74,11 +86,13 @@ class Notices(private val context: Context, private val now: Now, private val do
         val waiting = saved.plan.items.any { it.day <= now.localAt(at).toLocalDate() && !it.state.answered }
         if (!waiting) manager.cancel(THE_DAY, 1)
         if (saved.plan.days.any { it.date == now.localAt(at).toLocalDate() && it.signed }) manager.cancel(THE_DAY, 2)
+        if (saved.plan.atRisk == 0 || saved.plan.days.any { it.date == now.localAt(at).toLocalDate() && it.closed }) hideSave()
         val running = saved.plan.items.filter { it.state == State.RUNNING }.minByOrNull { it.paused }
         if (running != null) post(TIMER, 1, timer(running, saved.lines[running.id])) else manager.cancel(TIMER, 1)
     }
 
     fun clearTest() = manager.cancel(THE_DAY, 3)
+    internal fun hideSave() = manager.cancel(THE_DAY, SAVE)
 
     // ---- the notifications
 
@@ -161,6 +175,46 @@ class Notices(private val context: Context, private val now: Now, private val do
             .build()
     }
 
+    /** One word before closing time: how many days end tonight, and what keeps them. Opened up, it shows the last seven. */
+    private fun save(ring: Ring, saved: SavedPlan, over: Boolean): Notification {
+        val date = ring.at.toLocalDate()
+        val signed = saved.plan.days.any { it.date == date && it.signed }
+        val left = saved.plan.items.count { it.day == date }
+        val go = if (signed) doors.closeDay(date) else doors.sign()
+        return base(DAY)
+            .setContentTitle("${Words.days(saved.plan.atRisk)} end at midnight")
+            .setContentText(if (signed) "${Words.things(left)} left to answer" else context.getString(R.string.not_signed))
+            .setContentIntent(activity(go, "save"))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setSilent(over)
+            .addAction(0, context.getString(if (signed) R.string.close_the_day else R.string.sign_the_day), activity(Intent(go), "save-go"))
+            // The closing call comes at closing time anyway, so later only means: not now.
+            .apply { if (signed) addAction(0, "At ${Words.time(saved.plan.hours.close)}", PendingIntent.getBroadcast(context, 0, Intent(context, AnswerReceiver::class.java).setAction(AnswerReceiver.NOT_NOW), Alarms.FLAGS)) }
+            .setStyle(NotificationCompat.BigPictureStyle().bigPicture(week(saved, date)).setBigContentTitle("${Words.days(saved.plan.atRisk)} end at midnight"))
+            .build()
+    }
+
+    private fun week(saved: SavedPlan, date: LocalDate): Bitmap {
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val beads = List(7) { i ->
+            when (saved.plan.week.getOrNull(i)) {
+                LinkKind.DONE, LinkKind.MENDED -> Bead.DONE
+                LinkKind.REST -> Bead.REST
+                LinkKind.SPARE -> Bead.SPARE
+                LinkKind.MISSED -> Bead.MISSED
+                else -> if (i == 6) Bead.TODAY else Bead.AHEAD
+            }
+        }
+        val r = 52f
+        return createBitmap(800, 220).also {
+            Links.draw(
+                Canvas(it), (800 - Links.width(7, r)) / 2, 110f, r, beads, ChainInk.of(if (night) Look.Dark else Look.Light, slab = false), part = .12f,
+                letters = (6L downTo 0L).joinToString("") { back -> date.minusDays(back).dayOfWeek.name.take(1) }, font = handFont(context),
+            )
+        }
+    }
+
     private fun morning(ring: Ring, over: Boolean): Notification = base(if (ring.loud) ALARMS else DAY)
         .setContentTitle(context.getString(R.string.sign_the_day))
         .setContentText(context.getString(R.string.sign_the_day_sub))
@@ -197,6 +251,7 @@ class Notices(private val context: Context, private val now: Now, private val do
         const val DAY = "day"
         internal const val ITEM = "item"
         internal const val THE_DAY = "the-day"
+        private const val SAVE = 4
         private const val EMBER = 0xFFFF6B2C.toInt()
 
         internal fun idOf(itemId: Long): Int = (itemId % Int.MAX_VALUE).toInt()

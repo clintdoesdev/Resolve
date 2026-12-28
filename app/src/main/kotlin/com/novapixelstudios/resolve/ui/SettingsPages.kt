@@ -115,6 +115,7 @@ fun SettingsPage() {
             SettingRow(Icons.SoundOn, "Sounds", if (s.sound) "On" else "Only alerts") { go(Route.Sounds) }
             SettingRow(Icons.Sunset, "Close the day", Say.time(s.hours.close)) { closing = true }
             SettingRow(Icons.Leaf, "Rest days", restSaid(s.hours.restDays)) { go(Route.DayShape) }
+            SettingRow(Icons.LinkIcon, "Evening save", sub = "Half an hour before closing time, and only when a chain of days would end", end = { Switch(s.eveningSave) }) { shell.tick(); shell.set { it.copy(eveningSave = !it.eveningSave) } }
         }
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }

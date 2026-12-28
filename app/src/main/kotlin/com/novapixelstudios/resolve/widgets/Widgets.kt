@@ -18,17 +18,26 @@ import com.novapixelstudios.resolve.ResolveApp
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.alarm.AnswerReceiver
 import com.novapixelstudios.resolve.data.Theme
+import com.novapixelstudios.resolve.design.ChainInk
+import com.novapixelstudios.resolve.design.Light
+import com.novapixelstudios.resolve.design.Links
 import com.novapixelstudios.resolve.design.Look
+import com.novapixelstudios.resolve.design.glassPicture
+import com.novapixelstudios.resolve.design.handFont
 import com.novapixelstudios.resolve.planner.Day
 import com.novapixelstudios.resolve.planner.DayEnd
+import com.novapixelstudios.resolve.planner.History
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Ladder
-import com.novapixelstudios.resolve.planner.Record
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.route
 import com.novapixelstudios.resolve.ui.minutesLeft
+import com.novapixelstudios.resolve.ui.inARow
 import com.novapixelstudios.resolve.ui.nextUp
+import com.novapixelstudios.resolve.ui.partOf
+import com.novapixelstudios.resolve.ui.week
+import com.novapixelstudios.resolve.ui.weekLetters
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.WeekFields
@@ -41,9 +50,10 @@ import kotlinx.coroutines.sync.withLock
 class Glimpse(
     val now: LocalDateTime, val ms: Long, val look: Look,
     val day: Day, val items: List<Item>, val rest: Boolean,
-    /** How each day of the year ended so far. */
-    val ends: Map<LocalDate, DayEnd>,
+    val history: History,
 ) {
+    /** How each day of the year ended so far. */
+    val ends: Map<LocalDate, DayEnd> = history.ends.filterKeys { it.year == history.today.year }
     val today: LocalDate get() = now.toLocalDate()
     val open: List<Item> get() = items.filter { !it.state.answered }
 
@@ -52,13 +62,15 @@ class Glimpse(
 }
 
 /**
- * The four widgets.
+ * The widgets.
  *
  * They are plain system widgets and not a library's, for two reasons: the timer counts down by itself without waking the
  * app, and nothing here needs a network permission.
  */
 object Widgets {
-    private val kinds = listOf(NowReceiver::class.java, RingWidgetReceiver::class.java, YearReceiver::class.java, AddReceiver::class.java)
+    private val kinds = listOf(
+        NowReceiver::class.java, RingWidgetReceiver::class.java, ChainReceiver::class.java, StreakReceiver::class.java, ActiveReceiver::class.java, YearReceiver::class.java, AddReceiver::class.java,
+    )
     private val turn = Mutex()
 
     /**
@@ -84,25 +96,22 @@ object Widgets {
         val s = graph.settings.now
         val now = graph.now.local()
         val today = now.toLocalDate()
-        val from = LocalDate.of(today.year, 1, 1)
         val store = graph.store
-        val days = store.days(from, today).first().associateBy { it.date }
-        val items = store.items(from, today).first().groupBy { it.day }
-        val first = maxOf(from, store.firstSigned().first() ?: today)
+        val day = store.day(today).first()
         val dark = when (s.theme) {
             Theme.DARK -> true
             Theme.LIGHT -> false
             Theme.AUTO -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
-        return Glimpse(
-            now, graph.now.ms(), if (dark) Look.Dark else Look.Light, store.day(today).first(), items[today].orEmpty(), s.hours.restsOn(today, days[today]),
-            generateSequence(first) { it.plusDays(1) }.takeWhile { it <= today }.associateWith { Record.mark(it, today, days[it], items[it].orEmpty(), s.hours.restsOn(it, days[it])).end },
-        )
+        return Glimpse(now, graph.now.ms(), if (dark) Look.Dark else Look.Light, day, store.items(today).first(), s.hours.restsOn(today, day), store.history(today).first())
     }
 
     internal fun draw(context: Context, kind: Class<*>, g: Glimpse): RemoteViews = when (kind) {
         NowReceiver::class.java -> now(context, g)
         RingWidgetReceiver::class.java -> ring(context, g)
+        ChainReceiver::class.java -> chain(context, g)
+        StreakReceiver::class.java -> streak(context, g)
+        ActiveReceiver::class.java -> active(context, g)
         YearReceiver::class.java -> year(context, g)
         else -> add(context, g)
     }
@@ -181,6 +190,44 @@ object Widgets {
         setOnClickPendingIntent(android.R.id.background, open(context, Route.Today))
     }
 
+    // ---- days in a row
+
+    /** How much of today has its answer. A day that is not signed has none yet. */
+    private val Glimpse.part: Float get() = if (!day.signed) 0f else partOf(items)
+
+    private fun chain(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_chain).apply {
+        val chain = g.history.chain
+        card(g.look)
+        setTextColor(R.id.unit, g.look.ink2.toArgb())
+        setTextViewText(R.id.title, "${chain.now}")
+        setTextViewText(R.id.unit, if (chain.now == 1) "day in a row" else "days in a row")
+        setTextViewText(R.id.status, if (chain.best > chain.now) "best ${chain.best}" else "")
+        setImageViewBitmap(R.id.picture, Links.picture(chain.week(g.today), 66f, ChainInk.of(g.look, slab = false), g.part, weekLetters(g.today), handFont(context)))
+        setContentDescription(android.R.id.background, inARow(chain.now))
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Streak))
+    }
+
+    private fun streak(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_streak).apply {
+        val chain = g.history.chain
+        val closed = g.ends[g.today] == DayEnd.RESOLVED || g.ends[g.today] == DayEnd.REST
+        card(g.look)
+        setTextViewText(R.id.title, "${chain.now}")
+        setTextViewText(R.id.status, if (chain.now == 1) "day" else "days")
+        setImageViewBitmap(R.id.picture, glassPicture(360, if (closed) Light.LIME else g.look.accent.light, if (closed) 1f else g.part, g.look.dark))
+        setContentDescription(android.R.id.background, inARow(chain.now) + if (closed) ". Today is closed." else ". Today is still open.")
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Streak))
+    }
+
+    private fun active(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_active).apply {
+        val days = g.history.total(LocalDate.of(g.today.year, 1, 1), g.today).active
+        card(g.look)
+        setTextViewText(R.id.title, "$days")
+        setTextViewText(R.id.status, if (days == 1) "active day" else "active days")
+        setImageViewBitmap(R.id.picture, Pictures.lights(g))
+        setContentDescription(android.R.id.background, if (days == 1) "1 active day this year" else "$days active days this year")
+        setOnClickPendingIntent(android.R.id.background, open(context, Route.Activity))
+    }
+
     // ---- the year in weeks
 
     private fun year(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_year).apply {
@@ -233,5 +280,8 @@ abstract class WidgetReceiver : AppWidgetProvider() {
 
 class NowReceiver : WidgetReceiver()
 class RingWidgetReceiver : WidgetReceiver()
+class ChainReceiver : WidgetReceiver()
+class StreakReceiver : WidgetReceiver()
+class ActiveReceiver : WidgetReceiver()
 class YearReceiver : WidgetReceiver()
 class AddReceiver : WidgetReceiver()

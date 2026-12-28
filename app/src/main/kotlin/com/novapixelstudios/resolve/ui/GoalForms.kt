@@ -69,7 +69,7 @@ private fun sessions(days: Set<DayOfWeek>, from: LocalDate, to: LocalDate): Int 
 /** One goal: what it is, its number for one quarter, and the first step that repeats. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
+fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?, forYear: Int? = null) {
     val shell = LocalShell.current
     val look = LocalLook.current
     val today = shell.today
@@ -77,13 +77,13 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
     // One more quarter for a goal that is there: its last target says what to start from.
     val before = shell.aims.filter { it.goal.id == goalId }.maxByOrNull { it.target.quarter }
     val known = old ?: before
-    val year = known?.goal?.year ?: today.year
+    val year = known?.goal?.year ?: forYear ?: today.year
 
     var title by rememberSaveable { mutableStateOf(known?.goal?.title.orEmpty()) }
     var why by rememberSaveable { mutableStateOf(known?.goal?.why.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(known?.target?.amount?.let { Say.number(it).replace(",", "") }.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(known?.target?.unit.orEmpty()) }
-    var quarter by rememberSaveable { mutableIntStateOf(quarterNo ?: old?.target?.quarter?.number ?: Quarter.of(today).number) }
+    var quarter by rememberSaveable { mutableIntStateOf(quarterNo ?: old?.target?.quarter?.number ?: if (year > today.year) 1 else Quarter.of(today).number) }
 
     var step by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableIntStateOf(45) }
@@ -128,7 +128,8 @@ fun GoalFormPage(targetId: Long?, goalId: Long?, quarterNo: Int?) {
             }
             val id = shell.store.plant(goal, target, first, stepsOf = before?.target?.id?.takeIf { hasSteps && keep })
             shell.tick()
-            shell.nav.swap(Route.GoalPage(id))
+            // From choosing what a year is for, it goes back there.
+            if (forYear != null) shell.nav.back() else shell.nav.swap(Route.GoalPage(id))
         }
     }
 

@@ -21,12 +21,6 @@ import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** The two lights the glass can hold: ember while something needs you, lime when it is done. */
-enum class Light(val hot: FloatArray, val mid: FloatArray, val soft: FloatArray) {
-    EMBER(floatArrayOf(1f, .20f, .02f), floatArrayOf(1f, .50f, .20f), floatArrayOf(1f, .86f, .70f)),
-    LIME(floatArrayOf(.55f, .66f, .22f), floatArrayOf(.84f, .91f, .60f), floatArrayOf(.98f, 1f, .93f)),
-}
-
 /** What can be eased on the lens, one by one. */
 enum class Part {
     /** 0 hides the lens. */

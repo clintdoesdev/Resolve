@@ -111,6 +111,9 @@ object Rules {
             moves = if (smaller) 0 else item.moves + 1,
             stepId = item.stepId,
             movedFrom = item.id,
+            stop = item.stop,
+            parts = if (smaller) Routine.fit(item.parts, minutes) else item.parts,
+            bigDay = item.bigDay,
         )
         return Move(item.copy(state = State.MOVED, reason = reason, answeredAt = now, pausedAt = null, callAt = null), copy)
     }

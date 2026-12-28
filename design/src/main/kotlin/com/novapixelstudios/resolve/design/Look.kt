@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.sp
 /**
  * The colours of one theme. Three of them mean something, and each means one thing:
  * ember needs you now, lime is done, violet is moved. Nothing else is coloured.
+ *
+ * Ember has a light of its own in each quarter of the year. [lit] gives the same theme in another one.
  */
 @Immutable
 data class Look(
@@ -34,7 +36,12 @@ data class Look(
     val ember: Color, val emberInk: Color, val emberWash: Color,
     val lime: Color, val limeInk: Color, val limeWash: Color,
     val violet: Color, val violetInk: Color, val violetWash: Color,
+    val accent: Accent = Accent.Ember,
 ) {
+    fun lit(light: Light): Look = Accent.of(light).let {
+        copy(accent = it, ember = if (dark) it.color else it.lightColor, emberInk = if (dark) it.ink else it.lightInk, emberWash = if (dark) it.wash else it.lightWash)
+    }
+
     companion object {
         private fun white(alpha: Float) = Color.White.copy(alpha = alpha)
         private fun plum(alpha: Float) = Color(0xFF231228).copy(alpha = alpha)
@@ -63,11 +70,6 @@ data class Look(
         )
     }
 }
-
-/** The item on now, and the add button, are the only solid blocks of ember. */
-val EmberDeep = Color(0xFFC23C05)
-val EmberCard = arrayOf(0f to Color(0xFFC23C05), .42f to Color(0xFFD94C0E), .74f to Color(0xFFF4702A), 1f to Color(0xFFFF9A5C))
-val EmberButton = arrayOf(0f to Color(0xFFFF9355), .55f to Color(0xFFF2581A), 1f to Color(0xFFCF420A))
 
 val LocalLook = staticCompositionLocalOf { Look.Dark }
 
@@ -108,8 +110,9 @@ object Type {
 }
 
 @Composable
-fun ResolveTheme(dark: Boolean, content: @Composable () -> Unit) {
+fun ResolveTheme(dark: Boolean, light: Light = Light.EMBER, content: @Composable () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val calm = remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-    CompositionLocalProvider(LocalLook provides if (dark) Look.Dark else Look.Light, LocalCalm provides calm, content = content)
+    val look = remember(dark, light) { (if (dark) Look.Dark else Look.Light).lit(light) }
+    CompositionLocalProvider(LocalLook provides look, LocalCalm provides calm, content = content)
 }

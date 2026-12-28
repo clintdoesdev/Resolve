@@ -1,6 +1,7 @@
 package com.novapixelstudios.resolve
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -10,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.planner.Reason
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -17,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /** Opens every page over five weeks of data. With SHOTS set to a folder it also draws them, to be looked at next to the design. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -31,12 +34,15 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
     fun draw() {
         System.getenv("SIZE")?.let(RuntimeEnvironment::setQualifiers)
         System.getenv("FONT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
-        runBlocking { Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
+        runBlocking { if (name.startsWith("y")) Seed.year(app) else Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
         val to = runBlocking { page(app) }
         for (theme in (System.getenv("THEMES") ?: "DARK").split(",").map(Theme::valueOf)) {
             app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
             ActivityScenario.launch<MainActivity>(AppDoors(app).to(to)).use {
-                repeat(25) { Thread.sleep(25); rule.mainClock.advanceTimeBy(120); rule.waitForIdle() }
+                rule.mainClock.autoAdvance = name !in alive
+                if (name !in alive) repeat(25) { Thread.sleep(25); rule.mainClock.advanceTimeBy(120); rule.waitForIdle() }
+                // Some pages never come to rest, so nothing here waits for that.
+                else repeat(70) { Thread.sleep(6); rule.mainClock.advanceTimeBy(50); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
                 rule.onRoot().assertExists()
                 if (folder == null) return@use
                 val picture = rule.onRoot().captureToImage().asAndroidBitmap()
@@ -47,6 +53,7 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
     }
 
     companion object {
+        private val alive = setOf("y2-eve", "y4-year-book", "y10-before-midnight")
         private fun page(name: String, page: suspend (TestApp) -> Route) = arrayOf<Any>(name, page)
 
         @JvmStatic
@@ -79,6 +86,23 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
             page("37-about") { Route.About },
             page("38-set-up") { Route.SetUp },
             page("39-change-item") { Route.Add(item = Seed.id(it, "Read 30 pages")) },
+            page("40-streak") { Route.Streak },
+            page("41-activity") { Route.Activity },
+            page("42-spare-links") { Route.Spares },
+            page("43-milestones") { Route.Milestones(7) },
+            page("44-milestone-ahead") { Route.Milestones(30) },
+            page("y1-today") { Route.Today },
+            page("y2-eve") { Route.Eve },
+            page("y3-goals") { Route.Goals },
+            page("y4-year-book") { Route.YearBook(2027) },
+            page("y5-year-goals") { Route.YearGoals(2028) },
+            page("y6-letter") { it.graph.store.writeLetter(2028, "By now the portfolio is live and the race is run. I read more than I scrolled.\n\nIf one of the three did not happen, say why in one line and carry it over."); Route.Letter(2028) },
+            page("y7-letter-sealed") { it.graph.store.writeLetter(2028, "Hello", seal = true); Route.Letter(2028) },
+            page("y8-letter-open") { it.graph.store.writeLetter(2027, "By now the portfolio is live and the race is run.\n\nRest for a week before you start again.", seal = true); Route.Letter(2027) },
+            page("y9-sign-the-year") { app -> Route.YearSign(2028, emptyList(), app.graph.store.goals().first().filter { it.id != 3L }.map { it.id }, emptyList()) },
+            page("y10-before-midnight") { Route.FirstLight },
+            page("y11-activity") { Route.Activity },
+            page("y12-streak") { Route.Streak },
         ).filter { shot -> System.getenv("ONLY")?.split(",")?.any { it in shot[0] as String } ?: true }
     }
 }

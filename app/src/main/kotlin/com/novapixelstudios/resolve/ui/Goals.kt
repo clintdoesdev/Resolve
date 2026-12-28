@@ -76,6 +76,16 @@ fun GoalsPage() {
                 Small("of ${today.lengthOfYear()} days", Modifier.padding(top = 4.dp), size = 15)
             }
         }
+        val next = yearToSign(today)
+        if (next != null) {
+            val note by remember(next) { shell.store.year(next) }.live(null)
+            if (note?.signed == false) GoRow(Icons.Target, "Choose what $next is for", "Three goals at most, signed once") { shell.nav.go(Route.YearGoals(next)) }
+            val first = shell.history.first
+            val past = if (today.monthValue == 1) today.year - 1 else today.year
+            if (first != null && first.year <= past) GoRow(Icons.Book, "Look back at $past", "What you closed, kept and moved") { shell.nav.go(Route.YearBook(past)) }
+            val letter by remember(past) { shell.store.year(past) }.live(null)
+            if (letter?.opensToday(today) == true) GoRow(Icons.Mail, "Your letter is open", "You wrote it for the end of $past") { shell.nav.go(Route.Letter(past)) }
+        }
         if (quarter.closingOn(today) && now.isNotEmpty() || now.any { it.target.end < today }) Row(
             Modifier.press { shell.nav.go(Route.Week) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
@@ -96,23 +106,10 @@ fun GoalsPage() {
     }
 }
 
-/** How every day of this year ended so far. */
+/** How every day of the year of [until] ended, up to that day. */
 @Composable
-fun yearEnds(shell: Shell, today: LocalDate): Map<LocalDate, DayEnd> {
-    val from = LocalDate.of(today.year, 1, 1)
-    val days by remember(from) { shell.store.days(from, from.plusYears(1)) }.live(emptyList())
-    val items by remember(from) { shell.store.items(from, from.plusYears(1)) }.live(emptyList())
-    val first by remember { shell.store.firstSigned() }.live(null)
-    val settings by shell.graph.settings.flow.live(shell.settings)
-    return remember(days, items, first, settings.hours, today) {
-        val dayOf = days.associateBy { it.date }
-        val itemsOf = items.groupBy { it.day }
-        // Days before the app was first used are not anybody's fault.
-        val start = maxOf(from, first ?: today)
-        generateSequence(start) { it.plusDays(1) }.takeWhile { it <= today }
-            .associateWith { Record.mark(it, today, dayOf[it], itemsOf[it].orEmpty(), settings.hours.restsOn(it, dayOf[it])).end }
-    }
-}
+fun yearEnds(shell: Shell, until: LocalDate): Map<LocalDate, DayEnd> =
+    remember(shell.history, until) { shell.history.ends.filterKeys { it.year == until.year && it <= until } }
 
 @Composable
 private fun YearDial(today: LocalDate, ends: Map<LocalDate, DayEnd>, look: Look, modifier: Modifier) {

@@ -62,5 +62,5 @@ object Drafter {
 
     /** One day's worth of a step. */
     fun Step.on(date: LocalDate) =
-        Item(day = date, title = title, start = start, minutes = minutes, must = must, level = level, stepId = id)
+        Item(day = date, title = title, start = start, minutes = minutes, must = must, level = level, stepId = id, stop = stop, parts = parts)
 }

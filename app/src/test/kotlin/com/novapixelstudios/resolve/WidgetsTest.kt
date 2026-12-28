@@ -14,9 +14,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.ui.QuarterCard
+import com.novapixelstudios.resolve.widgets.ActiveReceiver
 import com.novapixelstudios.resolve.widgets.AddReceiver
+import com.novapixelstudios.resolve.widgets.ChainReceiver
 import com.novapixelstudios.resolve.widgets.NowReceiver
 import com.novapixelstudios.resolve.widgets.RingWidgetReceiver
+import com.novapixelstudios.resolve.widgets.StreakReceiver
 import com.novapixelstudios.resolve.widgets.YearReceiver
 import java.io.File
 import kotlin.test.assertEquals
@@ -75,7 +78,14 @@ class WidgetsTest {
             assertEquals("Day 40 | week 6 of 52", words(year))
             val add = place(AddReceiver::class.java, R.layout.widget_add)
             assertEquals("What needs doing?", words(add))
+            val chain = place(ChainReceiver::class.java, R.layout.widget_chain)
+            assertEquals("34 | days in a row", words(chain))
+            val streak = place(StreakReceiver::class.java, R.layout.widget_streak)
+            assertEquals("34 | days", words(streak))
+            val active = place(ActiveReceiver::class.java, R.layout.widget_active)
+            assertEquals("32 | active days", words(active))
             val t = theme.name.lowercase()
+            keep("chain-$t", chain, 330, 176); keep("streak-$t", streak, 160, 176); keep("active-$t", active, 160, 176)
             keep("now-$t", now, 330, 176); keep("ring-$t", ring, 160, 176); keep("year-$t", year, 330, 80); keep("add-$t", add, 330, 60)
         }
     }

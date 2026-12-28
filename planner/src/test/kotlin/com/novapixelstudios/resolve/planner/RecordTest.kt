@@ -9,21 +9,6 @@ class RecordTest {
     private val today = LocalDate.of(2027, 2, 9)
     private val item = Item(id = 1, day = today.minusDays(1), title = "Read", minutes = 45)
 
-    private fun marks(vararg ends: DayEnd) = ends.mapIndexed { i, end -> DayMark(today.minusDays((ends.size - i).toLong()), end) }
-
-    @Test
-    fun `rest keeps a run going and an open day ends it`() {
-        val r = Record.runs(marks(DayEnd.RESOLVED, DayEnd.REST, DayEnd.RESOLVED, DayEnd.LEFT_OPEN, DayEnd.RESOLVED, DayEnd.RESOLVED))
-        assertEquals(Runs(now = 2, best = 3), r)
-    }
-
-    @Test
-    fun `today does not count until it is resolved`() {
-        val before = marks(DayEnd.RESOLVED, DayEnd.RESOLVED)
-        assertEquals(2, Record.runs(before + DayMark(today, DayEnd.TODAY)).now)
-        assertEquals(3, Record.runs(before + DayMark(today, DayEnd.RESOLVED)).now)
-    }
-
     @Test
     fun `how a day ended`() {
         val signed = Day(today.minusDays(1), signedAt = 1)

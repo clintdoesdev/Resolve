@@ -23,12 +23,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.guide.Guide
+import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
+import java.time.DayOfWeek
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,6 +63,9 @@ class AppTest {
 
     private fun <T> now(block: suspend () -> T): T = runBlocking { block() }
     private fun open(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { settle(); use() }
+
+    /** For pages on which something always moves. */
+    private fun alive(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { pass(1500); use() }
 
     private fun settle(times: Int = 14) {
         rule.mainClock.autoAdvance = true
@@ -390,5 +399,132 @@ class AppTest {
         assertEquals(Route.Add(text = "Buy milk"), AppDoors.routeOf(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, " Buy milk ")))
         val focus = Route.Focus(12)
         assertEquals(focus, AppDoors.routeOf(AppDoors(app).to(focus)))
+    }
+
+    // ---- days in a row, and the turn of a year
+
+    /** Closes the last [n] days before today, one thing on each. */
+    private fun closed(n: Int) = now {
+        val back = app.now.time
+        for (i in n downTo 1) {
+            val day = today.minusDays(i.toLong())
+            app.now.time = day.atTime(8, 0)
+            store.sign(day, listOf(Item(day = day, title = "Read", start = LocalTime.of(9, 0), minutes = 20, must = true)))
+            store.done(store.items(day).first().single().id)
+        }
+        app.now.time = back
+    }
+
+    @Test fun `closing today adds a link, and a missed day uses up a spare`() {
+        welcomed()
+        closed(6)
+        now { store.sign(today, listOf(Item(day = today, title = "Pay the bill", minutes = 10))) }
+        open(Route.Today) {
+            pressLabel("Your streak, 6 days in a row")
+            settle(30)
+            sees("6 days in a row")
+            sees("Close today to make it 7")
+            pressLabel("Best, 6")
+            settle(20)
+            sees("One week")
+            sees("1 day to go. You are at 6.")
+            press("14"); settle()
+            sees("8 days to go. You are at 6.")
+        }
+        now { store.done(store.items(today).first().single().id) }
+        assertEquals(1, now { store.history(today).first() }.chain.spares)
+        // Two days later nothing was signed in between, and the spare link holds it.
+        app.now.time = app.now.time.plusDays(2)
+        open(Route.Streak) {
+            settle(30)
+            sees("7 days in a row")
+            pressLabel("Spare links, 0")
+            settle()
+            sees("You have none yet.")
+        }
+    }
+
+    @Test fun `the first open in a new year starts with the first light, once`() {
+        welcomed()
+        app.now.time = LocalDate.of(2027, 12, 31).atTime(20, 0)
+        now { store.sign(LocalDate.of(2027, 12, 31), listOf(Item(day = LocalDate.of(2027, 12, 31), title = "Read", minutes = 20))) }
+        alive(Route.Today) {
+            sees("The last day of 2027")
+            press("The last day of 2027")
+            pass(1500)
+            sees("four hours left")
+            press("Go to midnight")
+            pass(1500)
+            // Before midnight it only waits.
+            pressLabel("The sun waits for midnight")
+            pass(800)
+            missing("First light")
+        }
+        app.now.time = LocalDate.of(2028, 1, 1).atTime(7, 0)
+        alive(Route.Today) {
+            pass(1500)
+            sees("Bring the year")
+            pressLabel("Pull up the sun")
+            pass(4500)
+            sees("First light")
+            sees("The first of 366.")
+            press("Open the year")
+            pass(1500)
+            sees("for 2028")
+        }
+        alive(Route.Today) {
+            pass(1500)
+            sees("Choose what 2028 is for")
+            missing("Bring the year")
+        }
+    }
+
+    @Test fun `a year is chosen and signed`() {
+        welcomed()
+        app.now.time = LocalDate.of(2027, 12, 30).atTime(18, 0)
+        now {
+            store.plant(Goal(title = "24 books", year = 2027), Target(goalId = 0, title = "Six books", amount = 6.0, unit = "books", quarter = Quarter(2027, 4)), Step(title = "Read", days = DayOfWeek.entries.toSet(), from = today.minusDays(30)))
+            store.plant(Goal(title = "50 videos", year = 2028), Target(goalId = 0, title = "13 videos", amount = 13.0, unit = "videos", quarter = Quarter(2028, 1)))
+        }
+        alive(Route.Goals) {
+            press("Choose what 2028 is for")
+            pass(2000)
+            sees("One thing")
+            press("24 books")
+            pass(800)
+            sees("Two things")
+            press("Sign 2028")
+            pass(1500)
+            sees("2028 is for")
+            pressLabel("Swipe up to sign 2028")
+            pass(4500)
+            sees("Signed")
+            sees("It starts on Saturday.")
+            press("Done")
+            pass(800)
+        }
+        assertTrue(now { store.year(2028).first() }.signed)
+        assertEquals(setOf("24 books", "50 videos"), now { store.goals().first() }.filter { it.year == 2028 }.map { it.title }.toSet())
+    }
+
+    @Test fun `a sealed letter can not be read before its day`() {
+        welcomed()
+        app.now.time = LocalDate.of(2028, 1, 1).atTime(9, 0)
+        alive(Route.Letter(2028)) {
+            pass(1200)
+            type("Your letter", "By now the race is run.")
+            pass(1200)
+            pressLabel("Swipe up to seal it")
+            pass(3000)
+            sees("Sealed until")
+            missing("By now the race is run.")
+        }
+        assertTrue(now { store.year(2028).first() }.sealed)
+        app.now.time = LocalDate.of(2028, 12, 31).atTime(9, 0)
+        alive(Route.Letter(2028)) {
+            pass(1200)
+            sees("By now the race is run.")
+            sees("Sealed on 1 January 2028.")
+        }
     }
 }

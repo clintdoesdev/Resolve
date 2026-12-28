@@ -48,7 +48,6 @@ import com.novapixelstudios.resolve.design.press
 import com.novapixelstudios.resolve.design.surface
 import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.planner.DayEnd
-import com.novapixelstudios.resolve.planner.DayMark
 import com.novapixelstudios.resolve.planner.Honest
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Record
@@ -126,6 +125,8 @@ fun InsightsPage() {
                 shell.act { shell.store.save(step.copy(minutes = fit)); shell.tick(); shell.say("${step.title} gets ${Say.minutes(fit)} now") }
             }
         }
+        val year = remember(shell.history) { shell.history.total(LocalDate.of(today.year, 1, 1), today) }
+        if (year.active > 0) GoRow(Icons.Grid, if (year.active == 1) "1 active day" else "${year.active} active days", "Every day of the year as a light") { shell.nav.go(Route.Activity) }
         val monday = weekStart(today)
         if (list.any { it.day >= monday }) Row(
             Modifier.press { shell.nav.go(Route.Week) }.fillMaxWidth().heightIn(min = 72.dp).surface(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -157,7 +158,7 @@ fun RecordPage() {
     val look = LocalLook.current
     val today = shell.today
     val ends = yearEnds(shell, today)
-    val runs = Record.runs(ends.map { (d, e) -> DayMark(d, e) })
+    val runs = shell.history.chain
     var chosen by remember { mutableStateOf(today) }
     var quarter by remember { mutableStateOf(Quarter.of(today)) }
     val items by remember(chosen) { shell.store.items(chosen) }.live(emptyList())

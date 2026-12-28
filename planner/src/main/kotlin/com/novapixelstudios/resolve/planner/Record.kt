@@ -2,17 +2,15 @@ package com.novapixelstudios.resolve.planner
 
 import java.time.LocalDate
 
-/** What the record page says. A bad day ends a run, but it never takes the days before it away. */
-data class Runs(val now: Int, val best: Int)
-
 /** Planned time against real time for one kind of work. */
 data class Honest(val title: String, val planned: Int, val real: Int, val times: Int, val stepId: Long? = null) {
     val off: Int get() = real - planned
 }
 
 object Record {
-    fun mark(date: LocalDate, today: LocalDate, day: Day?, items: List<Item>, rest: Boolean): DayMark {
-        val open = items.count { !it.state.answered }
+    fun mark(date: LocalDate, today: LocalDate, day: Day?, items: List<Item>, rest: Boolean): DayMark = mark(date, today, day, items.count { !it.state.answered }, rest)
+
+    fun mark(date: LocalDate, today: LocalDate, day: Day?, open: Int, rest: Boolean): DayMark {
         val end = when {
             date > today -> DayEnd.AHEAD
             day?.closed == true && open == 0 -> DayEnd.RESOLVED
@@ -23,18 +21,6 @@ object Record {
             else -> DayEnd.NOT_SIGNED
         }
         return DayMark(date, end, open)
-    }
-
-    /** Resolved days in a row, up to today. Rest days that were planned keep a run going. */
-    fun runs(marks: List<DayMark>): Runs {
-        var run = 0
-        var best = 0
-        for (mark in marks.sortedBy { it.date }) when (mark.end) {
-            DayEnd.RESOLVED, DayEnd.REST -> best = maxOf(best, ++run)
-            DayEnd.LEFT_OPEN, DayEnd.NOT_SIGNED -> run = 0
-            DayEnd.TODAY, DayEnd.AHEAD -> Unit
-        }
-        return Runs(run, best)
     }
 
     /** How much of what was signed got done, from 0 to 100. */

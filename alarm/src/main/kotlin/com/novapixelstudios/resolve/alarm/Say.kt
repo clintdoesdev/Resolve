@@ -64,6 +64,7 @@ class Say(private val now: Now) {
             Stage.FULL_ALARM -> "Full alarm"
             Stage.REMINDER -> "Reminder"
             Stage.TIME_UP -> "Time is up"
+            Stage.SAVE -> "Evening save"
             Stage.CLOSE_DAY -> "Close the day"
             Stage.TEST -> "Test"
         }

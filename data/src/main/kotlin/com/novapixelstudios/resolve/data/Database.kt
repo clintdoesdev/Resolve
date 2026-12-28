@@ -1,6 +1,7 @@
 package com.novapixelstudios.resolve.data
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Insert
@@ -16,6 +17,12 @@ import kotlinx.coroutines.flow.Flow
 
 /** How far a target has come. */
 data class Sum(val targetId: Long, val total: Double)
+
+/** What came of one day, counted by the database. */
+internal data class Work(val day: Long, val items: Int, val open: Int, val done: Int, val minutes: Int, val musts: Int, val kept: Int)
+
+/** One time a step was done. */
+internal data class Did(val stepId: Long, val day: Long)
 
 /** The day an item was moved to. */
 data class Copy(val fromId: Long, val day: Long)
@@ -56,6 +63,21 @@ internal interface Tables {
     @Query("SELECT * FROM day WHERE date BETWEEN :from AND :to ORDER BY date") fun days(from: Long, to: Long): Flow<List<DayRow>>
     @Query("SELECT * FROM day ORDER BY date") suspend fun allDays(): List<DayRow>
     @Query("SELECT MIN(date) FROM day WHERE signedAt IS NOT NULL") fun firstSigned(): Flow<Long?>
+    @Query(
+        "SELECT day, COUNT(*) AS items, SUM(state IN ('OPEN', 'RUNNING')) AS open, SUM(state = 'DONE') AS done, " +
+            "SUM(CASE WHEN state = 'DONE' THEN COALESCE(tookMinutes, minutes) ELSE 0 END) AS minutes, " +
+            "SUM(must) AS musts, SUM(must AND state = 'DONE') AS kept FROM item WHERE day <= :to GROUP BY day ORDER BY day",
+    )
+    fun work(to: Long): Flow<List<Work>>
+    @Upsert suspend fun put(row: YearRow)
+    @Query("SELECT * FROM year WHERE year = :year") fun year(year: Int): Flow<YearRow?>
+    @Query("SELECT * FROM year WHERE year = :year") suspend fun oneYear(year: Int): YearRow?
+    @Query("SELECT * FROM year ORDER BY year") suspend fun allYears(): List<YearRow>
+    @Upsert suspend fun put(row: BigDayRow): Long
+    @Query("SELECT * FROM bigday ORDER BY date, id") fun bigDays(): Flow<List<BigDayRow>>
+    @Query("SELECT * FROM bigday ORDER BY id") suspend fun allBigDays(): List<BigDayRow>
+    @Query("SELECT * FROM bigday WHERE id = :id") suspend fun bigDay(id: Long): BigDayRow?
+    @Query("DELETE FROM bigday WHERE id = :id") suspend fun deleteBigDay(id: Long)
 
     // items
     @Insert suspend fun add(row: ItemRow): Long
@@ -73,6 +95,10 @@ internal interface Tables {
     @Query("SELECT * FROM item WHERE state IN ('OPEN', 'RUNNING') AND day BETWEEN :from AND :to") suspend fun openBetween(from: Long, to: Long): List<ItemRow>
     @Query("SELECT * FROM item ORDER BY id") suspend fun allItems(): List<ItemRow>
     @Query("SELECT COUNT(*) FROM item WHERE stepId = :stepId") suspend fun countOf(stepId: Long): Int
+    @Query("SELECT stepId, day FROM item WHERE state = 'DONE' AND stepId IS NOT NULL ORDER BY day") fun did(): Flow<List<Did>>
+    @Query("SELECT COUNT(*) FROM item WHERE state = 'DONE' AND answeredAt BETWEEN :from AND :to") fun doneBetween(from: Long, to: Long): Flow<Int>
+    @Query("SELECT * FROM item WHERE bigDay IS NOT NULL ORDER BY day, start IS NULL, start, id") fun prep(): Flow<List<ItemRow>>
+    @Query("SELECT * FROM item WHERE bigDay = :id") suspend fun prepOf(id: Long): List<ItemRow>
 
     // proof
     @Upsert suspend fun put(row: ProofRow)
@@ -99,6 +125,8 @@ internal interface Tables {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreProofs(rows: List<ProofRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreGains(rows: List<GainRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRings(rows: List<RingRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreYears(rows: List<YearRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreBigDays(rows: List<BigDayRow>)
     @Query("DELETE FROM goal") suspend fun clearGoals()
     @Query("DELETE FROM target") suspend fun clearTargets()
     @Query("DELETE FROM step") suspend fun clearSteps()
@@ -107,11 +135,18 @@ internal interface Tables {
     @Query("DELETE FROM proof") suspend fun clearProofs()
     @Query("DELETE FROM gain") suspend fun clearGains()
     @Query("DELETE FROM ring") suspend fun clearRings()
+    @Query("DELETE FROM year") suspend fun clearYears()
+    @Query("DELETE FROM bigday") suspend fun clearBigDays()
 }
 
 @Database(
-    entities = [GoalRow::class, TargetRow::class, StepRow::class, DayRow::class, ItemRow::class, ProofRow::class, GainRow::class, RingRow::class],
-    version = 1,
+    entities = [
+        GoalRow::class, TargetRow::class, StepRow::class, DayRow::class, ItemRow::class, ProofRow::class, GainRow::class, RingRow::class,
+        YearRow::class, BigDayRow::class,
+    ],
+    version = 2,
+    // Version 2 only adds columns and tables, so Room can write the change itself. `MigrationTest` runs it on a real version 1.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 internal abstract class ResolveDatabase : RoomDatabase() {
     internal abstract fun tables(): Tables

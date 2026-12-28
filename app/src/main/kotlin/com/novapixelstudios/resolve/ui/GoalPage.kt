@@ -30,7 +30,6 @@ import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.data.Aim
 import com.novapixelstudios.resolve.design.Card
 import com.novapixelstudios.resolve.design.Dot
-import com.novapixelstudios.resolve.design.EmberCardBrush
 import com.novapixelstudios.resolve.design.Headline
 import com.novapixelstudios.resolve.design.Icon
 import com.novapixelstudios.resolve.design.Icons
@@ -178,7 +177,7 @@ private fun Node(name: String, title: String, sub: String, on: Boolean = false, 
             Box(Modifier.padding(top = 20.dp).size(11.dp).clip(CircleShape).background(if (on) look.ember else look.ink3))
         }
         Column(
-            Modifier.weight(1f).padding(bottom = 8.dp).then(if (on) Modifier.clip(RoundedCornerShape(24.dp)).background(EmberCardBrush) else Modifier.surface(RoundedCornerShape(24.dp))).padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.weight(1f).padding(bottom = 8.dp).then(if (on) Modifier.clip(RoundedCornerShape(24.dp)).background(look.accent.cardBrush) else Modifier.surface(RoundedCornerShape(24.dp))).padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
             Txt(title, Type.title, color = if (on) Color.White else look.ink, lines = 2)
             Small(sub, color = if (on) Color.White.copy(alpha = .92f) else look.ink2, lines = 3)

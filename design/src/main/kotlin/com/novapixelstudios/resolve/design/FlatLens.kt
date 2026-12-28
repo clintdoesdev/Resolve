@@ -105,7 +105,7 @@ internal fun DrawScope.drawLight(
         // Many thin steps from the soft inside to the hot edge look like one blurred light.
         val t = i / (layers - 1f)
         val color = if (t < .55f) mix(soft, mid, t / .55f) else mix(mid, hot, (t - .55f) / .45f)
-        drawPath(band(-2.4f + 2.35f * t, .85f, if (whole) .02f else end * (.55f - 1.1f * t)), color.copy(alpha = (alpha * (.05f + .95f * t * t)).coerceIn(0f, 1f)))
+        drawPath(band(-2.4f + 2.9f * t, .85f, if (whole) .02f else end * (.55f - 1.1f * t)), color.copy(alpha = (alpha * (.05f + .95f * t * t)).coerceIn(0f, 1f)))
     }
 }
 
@@ -117,7 +117,7 @@ private val PearlEdge = floatArrayOf(1f, 1f, .86f)
 fun GlassOnEmber(part: Float, modifier: Modifier = Modifier) {
     val lit by animateFloatAsState(part.coerceIn(0f, 1f), tween(900), label = "glass on ember")
     Box(modifier) {
-        Image(painterResource(R.drawable.glass_on_ember), null, Modifier.fillMaxSize())
+        Image(painterResource(R.drawable.glass_on_ember), null, Modifier.fillMaxSize(), colorFilter = LocalLook.current.accent.onGlass)
         Spacer(Modifier.fillMaxSize().drawBehind {
             val r = size.minDimension / 2 * (84f / 98f)
             if (lit > .003f) drawLight(center, r * .835f, r * .078f, Lens.TOP, lit, 0f, Pearl, Pearl, PearlEdge, 1f)

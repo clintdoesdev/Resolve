@@ -2,6 +2,7 @@ package com.novapixelstudios.resolve.planner
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.Month
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -25,6 +26,9 @@ object Say {
             else -> "$h h $m min"
         }
     }
+
+    /** "13 days", "1 day". */
+    fun days(n: Int): String = if (n == 1) "1 day" else "${number(n.toDouble())} days"
 
     /** "4", "5.2", "1,200". */
     fun number(x: Double): String =
@@ -52,6 +56,7 @@ object Say {
     fun shortDate(d: LocalDate): String = d.format(SHORT)
     fun date(d: LocalDate): String = d.format(FULL)
     fun weekday(d: LocalDate): String = d.format(WEEKDAY)
+    fun month(m: Month): String = m.getDisplayName(java.time.format.TextStyle.FULL, Locale.UK)
 
     /** "today", "tomorrow", a weekday inside a week, or the date. */
     fun near(d: LocalDate, today: LocalDate): String = when (d.toEpochDay() - today.toEpochDay()) {

@@ -118,39 +118,40 @@ class Marbles(private val calm: Boolean = false) {
         if (list.any { it.gone }) list = list.filterNot { it.gone }
     }
 
-    internal fun draw(scope: DrawScope, icons: List<VectorPainter>, dark: Boolean) = with(scope) {
-        for (m in list) {
-            val r = m.r * m.scale * density
-            if (r < 1) continue
-            val c = Offset(m.x * density, m.y * density)
-            val toward = Offset(.567f, .824f) * r
-            drawCircle(Brush.radialGradient(.6f to Color.Black.copy(alpha = if (dark) .34f else .13f), 1f to Color.Transparent, center = c + Offset(0f, r * .16f), radius = r * 1.4f), r * 1.4f, c + Offset(0f, r * .16f))
-            drawCircle(Brush.linearGradient(listOf(m.tint.times(if (dark) .42f else .92f), m.tint.times(if (dark) .92f else 1f)), c - toward, c + toward), r, c)
-            drawCircle(Brush.radialGradient(.62f to Color.Transparent, 1f to Color.White.copy(alpha = .20f), center = c, radius = r), r, c)
-            drawCircle(
-                Brush.linearGradient(0f to Color.White.copy(alpha = .55f), .6f to Color.White.copy(alpha = .05f), 1f to m.tint.copy(alpha = .8f), start = c - toward, end = c + toward),
-                r - .5f * density, c, style = Stroke(1f * density),
-            )
-            val spot = c - Offset(.46f, .62f) * r * .8f
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .6f), Color.Transparent), spot, r * .34f), r * .34f, spot)
-            if (m.r > 11) {
-                val side = r * 1.12f
-                val ink = if (m.tint.luminance() > .55f) Color(0xFF120F14) else Color.White
-                translate(c.x - side / 2, c.y - side / 2) {
-                    with(icons[m.icon % icons.size]) { draw(Size(side, side), alpha = min(1f, (m.r - 9) / 4) * .92f, colorFilter = ColorFilter.tint(ink)) }
-                }
-            }
-        }
+    internal fun draw(scope: DrawScope, icons: List<VectorPainter>, dark: Boolean) {
+        for (m in list) scope.marble(m.x, m.y, m.r * m.scale, m.tint, dark, icons[m.icon % icons.size].takeIf { m.r > 11 }, iconAlpha = min(1f, (m.r - 9) / 4))
     }
+}
 
-    private companion object {
-        val TINTS = listOf(
-            Color(1f, .39f, .13f), Color(.17f, .15f, .18f), Color(.95f, .92f, .89f), Color(.70f, .60f, .95f),
-            Color(1f, .68f, .40f), Color(.17f, .15f, .18f), Color(.42f, .24f, .36f),
-        )
+/** The colours of the marbles, in the order they are handed out. */
+internal val TINTS = listOf(
+    Color(1f, .39f, .13f), Color(.17f, .15f, .18f), Color(.95f, .92f, .89f), Color(.70f, .60f, .95f),
+    Color(1f, .68f, .40f), Color(.17f, .15f, .18f), Color(.42f, .24f, .36f),
+)
 
-        fun Color.times(k: Float) = Color(min(1f, red * k), min(1f, green * k), min(1f, blue * k), max(alpha, 0f))
+private fun Color.times(k: Float) = Color(min(1f, red * k), min(1f, green * k), min(1f, blue * k), max(alpha, 0f))
+
+/** One ball of glass, with a small picture in it. Sizes are in dp. */
+internal fun DrawScope.marble(x: Float, y: Float, radius: Float, tint: Color, dark: Boolean, icon: VectorPainter? = null, alpha: Float = 1f, iconAlpha: Float = 1f, picture: DrawScope.(Offset, Float) -> Unit = { _, _ -> }) {
+    val r = radius * density
+    if (r < 1 || alpha <= .01f) return
+    val c = Offset(x * density, y * density)
+    val toward = Offset(.567f, .824f) * r
+    drawCircle(Brush.radialGradient(.6f to Color.Black.copy(alpha = if (dark) .34f else .13f), 1f to Color.Transparent, center = c + Offset(0f, r * .16f), radius = r * 1.4f), r * 1.4f, c + Offset(0f, r * .16f), alpha = alpha)
+    drawCircle(Brush.linearGradient(listOf(tint.times(if (dark) .42f else .92f), tint.times(if (dark) .92f else 1f)), c - toward, c + toward), r, c, alpha = alpha)
+    drawCircle(Brush.radialGradient(.62f to Color.Transparent, 1f to Color.White.copy(alpha = .20f), center = c, radius = r), r, c, alpha = alpha)
+    drawCircle(
+        Brush.linearGradient(0f to Color.White.copy(alpha = .55f), .6f to Color.White.copy(alpha = .05f), 1f to tint.copy(alpha = .8f), start = c - toward, end = c + toward),
+        r - .5f * density, c, alpha = alpha, style = Stroke(1f * density),
+    )
+    if (icon != null) {
+        val side = r * 1.12f
+        val ink = if (tint.luminance() > .55f) Color(0xFF120F14) else Color.White
+        translate(c.x - side / 2, c.y - side / 2) { with(icon) { draw(Size(side, side), alpha = iconAlpha * alpha * .92f, colorFilter = ColorFilter.tint(ink)) } }
     }
+    picture(c, r)
+    val spot = c - Offset(.46f, .62f) * r * .8f
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .6f), Color.Transparent), spot, r * .34f), r * .34f, spot, alpha = alpha)
 }
 
 @Composable

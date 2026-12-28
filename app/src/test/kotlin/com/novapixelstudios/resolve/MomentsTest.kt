@@ -25,6 +25,7 @@ import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -162,6 +163,71 @@ class MomentsTest {
             pass(2500); keep("60-signing-4")
             rule.onAllNodes(hasText("Write case study 3")).onFirst().performClick()
             pass(900); keep("61-item-sheet")
+        }
+    }
+
+    private fun pull(what: String, dp: Float = 250f) = rule.onNode(hasContentDescription(what)).run {
+        performTouchInput { down(center) }
+        for (i in 1..10) { performTouchInput { moveBy(Offset(0f, -dp / 10 * density)) }; pass(50) }
+        performTouchInput { up() }
+    }
+
+    private fun seeded() {
+        runBlocking { Seed.year(app) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
+    }
+
+    @Test fun firstLight() {
+        seeded()
+        app.now.time = java.time.LocalDate.of(2028, 1, 1).atTime(0, 0, 9)
+        // The app opens on it by itself.
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Today)).use {
+            pass(4000); keep("60-first-light")
+            val dome = rule.onNode(hasContentDescription("Pull up the sun"))
+            dome.performTouchInput { down(center) }
+            for (i in 1..8) { dome.performTouchInput { moveBy(Offset(0f, -28f * density)) }; pass(50) }
+            keep("61-first-light-pulled")
+            dome.performTouchInput { up() }
+            pass(1200); keep("62-first-light-rising")
+            pass(4200); keep("63-first-light-up")
+            tap("Open the year"); pass(2500); keep("64-year-goals")
+            for (title in listOf("Half marathon", "24 books", "New portfolio")) { tap(title); pass(700) }
+            pass(1800); keep("65-year-goals-picked")
+            tap("First client"); pass(600); keep("66-year-goals-three")
+            tap("Sign 2028"); pass(1500)
+            pull("Swipe up to sign 2028")
+            pass(1300); keep("67-signing-the-year")
+            pass(4000); keep("68-signed-the-year")
+        }
+        val made = runBlocking { app.graph.store.goals().first() }.filter { it.year == 2028 }.map { it.title }
+        kotlin.test.assertEquals(listOf("Half marathon", "24 books", "New portfolio"), made)
+    }
+
+    @Test fun yearBook() {
+        seeded()
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.YearBook(2027))).use {
+            pass(3400)
+            for (i in 1..6) { pass(2600); keep("70-year-book-$i"); if (i < 6) rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(Offset(width * .8f, height * .45f)); up() } }
+            tap("Share it"); pass(1500); Thread.sleep(600); pass(900); keep("71-year-book-share")
+        }
+    }
+
+    @Test fun letter() {
+        seeded()
+        runBlocking { app.graph.store.writeLetter(2028, "By now the race is run.") }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Letter(2028))).use {
+            pass(3000)
+            pull("Swipe up to seal it"); pass(700); keep("72-letter-sealing"); pass(2600); keep("73-letter-sealed")
+        }
+        kotlin.test.assertTrue(runBlocking { app.graph.store.year(2028).first() }.sealed)
+    }
+
+    @Test fun lastThing() {
+        seeded()
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Today)).use {
+            pass(2500)
+            tap("Done"); pass(3000); keep("74-proof")
+            tap("Keep it"); pass(5200); keep("75-resolved")
         }
     }
 }

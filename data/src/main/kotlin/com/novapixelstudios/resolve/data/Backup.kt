@@ -26,9 +26,11 @@ internal data class Backup(
     val proofs: List<ProofRow> = emptyList(),
     val gains: List<GainRow> = emptyList(),
     val rings: List<RingRow> = emptyList(),
+    val years: List<YearRow> = emptyList(),
+    val bigDays: List<BigDayRow> = emptyList(),
 ) {
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -38,11 +40,12 @@ class BadBackup(message: String) : Exception(message)
 data class Restored(val savedAt: Long, val items: Int, val goals: Int)
 
 /**
- * One file with everything in it: `data.json`, which anyone can read, and the photos kept as proof.
+ * One file with everything in it: `data.json`, which anyone can read, the photos kept as proof, and the recordings.
  * It is a normal zip, so a backup is never locked inside this app.
  */
 class Backups(context: Context, private val store: Store) {
     private val photos = photoFolder(context)
+    private val voices = voiceFolder(context)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     suspend fun save(to: OutputStream) = withContext(Dispatchers.IO) {
@@ -51,12 +54,16 @@ class Backups(context: Context, private val store: Store) {
             zip.putNextEntry(ZipEntry(DATA))
             zip.write(json.encodeToString(Backup.serializer(), backup).encodeToByteArray())
             zip.closeEntry()
-            for (name in backup.proofs.mapNotNull { it.photo }.distinct()) {
-                val file = File(photos, name).takeIf { it.isFile } ?: continue
-                zip.putNextEntry(ZipEntry(PHOTOS + name))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
+            fun add(folder: File, inZip: String, names: List<String>) {
+                for (name in names.distinct()) {
+                    val file = File(folder, name).takeIf { it.isFile } ?: continue
+                    zip.putNextEntry(ZipEntry(inZip + name))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
             }
+            add(photos, PHOTOS, backup.proofs.mapNotNull { it.photo })
+            add(voices, VOICES, backup.goals.mapNotNull { it.voice })
         }
     }
 
@@ -64,6 +71,8 @@ class Backups(context: Context, private val store: Store) {
     suspend fun restore(from: InputStream): Restored = withContext(Dispatchers.IO) {
         var backup: Backup? = null
         val waiting = File(photos.parentFile, "restoring").apply { deleteRecursively(); mkdirs() }
+        val newPhotos = File(waiting, "photos").apply { mkdirs() }
+        val newVoices = File(waiting, "voices").apply { mkdirs() }
         try {
             ZipInputStream(from.buffered()).use { zip ->
                 while (true) {
@@ -72,15 +81,18 @@ class Backups(context: Context, private val store: Store) {
                     val name = entry.name.substringAfterLast('/').substringAfterLast('\\')
                     when {
                         entry.name == DATA -> backup = json.decodeFromString(Backup.serializer(), zip.readBytes().decodeToString())
-                        entry.name.startsWith(PHOTOS) && name.isNotEmpty() -> File(waiting, name).outputStream().use { zip.copyTo(it) }
+                        entry.name.startsWith(PHOTOS) && name.isNotEmpty() -> File(newPhotos, name).outputStream().use { zip.copyTo(it) }
+                        entry.name.startsWith(VOICES) && name.isNotEmpty() -> File(newVoices, name).outputStream().use { zip.copyTo(it) }
                     }
                 }
             }
             val b = backup ?: throw BadBackup("This is not a RESOLVE backup")
             if (b.version > Backup.VERSION) throw BadBackup("This backup is from a newer version of RESOLVE. Update the app first")
             store.restore(b)
-            photos.mkdirs()
-            waiting.listFiles()?.forEach { it.copyTo(File(photos, it.name), overwrite = true) }
+            for ((from, to) in listOf(newPhotos to photos, newVoices to voices)) {
+                to.mkdirs()
+                from.listFiles()?.forEach { it.copyTo(File(to, it.name), overwrite = true) }
+            }
             Restored(b.savedAt, b.items.size, b.goals.size)
         } catch (e: BadBackup) {
             throw e
@@ -95,8 +107,10 @@ class Backups(context: Context, private val store: Store) {
         const val MIME = "application/zip"
         private const val DATA = "data.json"
         private const val PHOTOS = "photos/"
+        private const val VOICES = "voices/"
 
         fun photoFolder(context: Context) = File(context.filesDir, "photos")
+        fun voiceFolder(context: Context) = File(context.filesDir, "voices")
         fun fileName(date: java.time.LocalDate) = "resolve-$date.zip"
     }
 }

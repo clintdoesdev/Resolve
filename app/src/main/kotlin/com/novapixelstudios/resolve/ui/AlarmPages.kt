@@ -262,5 +262,5 @@ private fun shareLog(context: Context, shell: Shell, rows: List<RingRow>) {
         out.println("stage,due,rang,seconds_late,answer,answered")
         rows.forEach { r -> out.println(listOf(r.stage, now.localAt(r.due), now.localAt(r.rang), (r.rang - r.due) / 1000, r.answer.orEmpty(), r.answeredAt?.let(now::localAt) ?: "").joinToString(",")) }
     }
-    QuarterCard.send(context, file, "text/csv")
+    Poster.send(context, file, "text/csv")
 }
