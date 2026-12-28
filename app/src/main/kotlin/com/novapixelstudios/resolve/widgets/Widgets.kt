@@ -34,6 +34,8 @@ import java.time.LocalDateTime
 import java.time.temporal.WeekFields
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the widgets know about today, read in one go. */
 class Glimpse(
@@ -57,9 +59,13 @@ class Glimpse(
  */
 object Widgets {
     private val kinds = listOf(NowReceiver::class.java, RingWidgetReceiver::class.java, YearReceiver::class.java, AddReceiver::class.java)
+    private val turn = Mutex()
 
-    /** Draws every widget again. Does nothing when there are none, so it can run after every change. */
-    suspend fun refresh(context: Context) {
+    /**
+     * Draws every widget again. Does nothing when there are none, so it can run after every change. One at a time: two
+     * changes in quick succession must not end with the older picture on top.
+     */
+    suspend fun refresh(context: Context): Unit = turn.withLock {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val there = kinds.associateWith { manager.getAppWidgetIds(ComponentName(context, it)) }.filterValues { it.isNotEmpty() }
         if (there.isEmpty()) return

@@ -1,8 +1,8 @@
 package com.novapixelstudios.resolve
 
 import android.content.Context
-import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.net.toUri
 import com.novapixelstudios.resolve.data.Backups
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.SettingsStore
@@ -23,7 +23,7 @@ class Weekly(private val context: Context, private val settings: SettingsStore, 
     }
 
     suspend fun save(): Boolean = withContext(Dispatchers.IO) {
-        val tree = settings.now.backupFolder?.let(Uri::parse) ?: return@withContext false
+        val tree = settings.now.backupFolder?.toUri() ?: return@withContext false
         runCatching {
             val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val file = checkNotNull(DocumentsContract.createDocument(context.contentResolver, folder, Backups.MIME, Backups.fileName(now.today())))

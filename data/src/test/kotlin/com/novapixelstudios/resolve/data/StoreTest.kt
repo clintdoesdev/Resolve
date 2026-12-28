@@ -310,6 +310,7 @@ class StoreTest {
         store.addGain(aim.target.id, 30.0)
         now.time = LocalDate.of(2027, 3, 30).atTime(18, 0)
         val next = store.rollOver(aim.target.id)
+        assertFailsWith<RuleBroken> { store.rollOver(aim.target.id) }
         val all = store.aims().first()
         val old = all.single { it.target.id == aim.target.id }
         val new = all.single { it.target.id == next }

@@ -17,7 +17,7 @@
         android:layout_marginEnd="-26dp"
         android:importantForAccessibility="no"
         android:scaleType="fitCenter"
-        android:src="@drawable/glass_on_ember" />
+        android:src="@drawable/widget_glass" />
 
     <LinearLayout
         android:layout_width="match_parent"

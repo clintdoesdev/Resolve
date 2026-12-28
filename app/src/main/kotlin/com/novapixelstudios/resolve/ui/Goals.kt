@@ -182,4 +182,4 @@ fun AimRow(aim: Aim, today: LocalDate, onClick: () -> Unit) {
 }
 
 @Composable
-fun Swatch(color: Color, size: Dp = 12.dp, modifier: Modifier = Modifier) = Box(modifier.size(size).background(color, androidx.compose.foundation.shape.CircleShape))
+fun Swatch(color: Color, modifier: Modifier = Modifier, size: Dp = 12.dp) = Box(modifier.size(size).background(color, androidx.compose.foundation.shape.CircleShape))

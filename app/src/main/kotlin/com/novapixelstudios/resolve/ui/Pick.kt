@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -142,7 +143,7 @@ private fun PickRow(shell: Shell, line: DraftLine, first: Boolean, onPick: () ->
 /** How much time a day has for the plan. */
 @Composable
 fun FreeSheet(minutes: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
-    var m by remember { mutableStateOf(minutes) }
+    var m by remember { mutableIntStateOf(minutes) }
     Sheet(onClose, "How much time is free?") {
         Txt(Say.minutes(m), type(46, 300, 1.05f, -.035f))
         SlideBar(m, 60..840 step 15, "Free time", say = Say::minutes) { m = it }

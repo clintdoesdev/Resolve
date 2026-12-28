@@ -41,12 +41,10 @@ open class ResolveApp : Application(), AlarmHost, RingerSettings {
     /** A long press on the app's icon: add something, or sign the day. */
     private fun shortcuts() {
         val list = listOf(Triple("add", R.string.new_item, R.drawable.ic_shortcut_add), Triple("sign", R.string.sign_the_day, R.drawable.ic_shortcut_sign))
-        ShortcutManagerCompat.setDynamicShortcuts(
+        for ((id, name, icon) in list) ShortcutManagerCompat.pushDynamicShortcut(
             this,
-            list.map { (id, name, icon) ->
-                ShortcutInfoCompat.Builder(this, id).setShortLabel(getString(name)).setIcon(IconCompat.createWithResource(this, icon))
-                    .setIntent(Intent(Intent.ACTION_VIEW, Uri.fromParts("resolve", id, null), this, MainActivity::class.java)).build()
-            },
+            ShortcutInfoCompat.Builder(this, id).setShortLabel(getString(name)).setIcon(IconCompat.createWithResource(this, icon))
+                .setIntent(Intent(Intent.ACTION_VIEW, Uri.fromParts("resolve", id, null), this, MainActivity::class.java)).build(),
         )
     }
 }

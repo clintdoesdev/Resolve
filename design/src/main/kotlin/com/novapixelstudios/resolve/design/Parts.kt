@@ -29,8 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +77,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // ---- words
 
@@ -141,17 +145,27 @@ fun Card(
     color: Color = LocalLook.current.card, gap: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit,
 ) = Column(modifier.fillMaxWidth().surface(RoundedCornerShape(radius), color).padding(padding), Arrangement.spacedBy(gap), content = content)
 
-/** Something to press: it gives a little, and never shrinks below 48 dp for a finger. */
+/**
+ * Something to press: it gives a little, and never shrinks below 48 dp for a finger. With [once], a second press right
+ * after the first is a slip of the finger and does nothing. That is for buttons that write something down.
+ */
 @Composable
 fun Modifier.press(
-    label: String? = null, role: Role = Role.Button, enabled: Boolean = true, scale: Float = .97f, state: String? = null, onClick: () -> Unit,
+    label: String? = null, role: Role = Role.Button, enabled: Boolean = true, scale: Float = .97f, state: String? = null, once: Boolean = false, onClick: () -> Unit,
 ): Modifier {
     val touch = remember { MutableInteractionSource() }
     val down by touch.collectIsPressedAsState()
     val size by animateFloatAsState(if (down) scale else 1f, spring(dampingRatio = .6f, stiffness = 700f), label = "press")
+    var resting by remember { mutableStateOf(false) }
+    if (resting) LaunchedEffect(Unit) { delay(350); resting = false }
     return this
         .graphicsLayer { scaleX = size; scaleY = size }
-        .clickable(touch, indication = null, enabled = enabled, role = role, onClick = onClick)
+        .clickable(touch, indication = null, enabled = enabled, role = role) {
+            if (!resting) {
+                resting = once
+                onClick()
+            }
+        }
         .semantics {
             if (label != null) contentDescription = label
             if (state != null) stateDescription = state
@@ -165,7 +179,7 @@ fun Pill(
     text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, height: Dp = 58.dp, enabled: Boolean = true,
     color: Color = LocalLook.current.solid, ink: Color = LocalLook.current.onSolid, style: TextStyle = Type.button, onClick: () -> Unit,
 ) = Row(
-    modifier.press(enabled = enabled, onClick = onClick).heightIn(min = height).clip(CircleShape)
+    modifier.press(enabled = enabled, once = true, onClick = onClick).heightIn(min = height).clip(CircleShape)
         .background(if (enabled) color else color.copy(alpha = color.alpha * .38f).compositeOver(LocalLook.current.bg)).padding(horizontal = 20.dp),
     Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
@@ -334,7 +348,7 @@ fun Tag(text: String, wash: Color, ink: Color, modifier: Modifier = Modifier, he
 
 /** The row at the top of a page: something on each side and the name of the page between them. */
 @Composable
-fun TopBar(title: String = "", modifier: Modifier = Modifier, sub: String? = null, start: @Composable () -> Unit = {}, end: @Composable () -> Unit = {}) = Row(
+fun TopBar(title: String, modifier: Modifier = Modifier, sub: String? = null, start: @Composable () -> Unit = {}, end: @Composable () -> Unit = {}) = Row(
     modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.widthIn(min = 48.dp)) { start() }

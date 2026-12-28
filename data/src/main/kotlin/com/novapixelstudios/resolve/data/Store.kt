@@ -296,6 +296,7 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     /** Closes a target at the end of its quarter. A habit goes on after it landed. What is released stops. */
     suspend fun close(targetId: Long, state: TargetState) = write {
         val row = t.target(targetId) ?: return@write
+        if (row.state != TargetState.ACTIVE.name) throw RuleBroken("This target is closed already")
         t.put(row.copy(state = state.name))
         if (state == TargetState.RELEASED) t.allSteps().filter { it.targetId == targetId }.forEach { t.put(it.copy(stopped = true)) }
     }
@@ -303,6 +304,7 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     /** What is left goes into the next quarter, with the same steps. Returns the new target. */
     suspend fun rollOver(targetId: Long): Long = write {
         val old = t.target(targetId)?.model() ?: throw RuleBroken("This target is gone")
+        if (old.state != TargetState.ACTIVE) throw RuleBroken("This target is closed already")
         val left = (old.amount - t.allGains().filter { it.targetId == targetId }.sumOf { it.amount }).coerceAtLeast(1.0)
         t.put(old.copy(state = TargetState.ROLLED_OVER).row())
         val next = maxOf(old.quarter.next, Quarter.of(now.today()))

@@ -1,6 +1,7 @@
 package com.novapixelstudios.resolve
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
@@ -31,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 
 /** Draws the moments that need a hand: the welcome, the tour, a pull on the glass, the full alarm. Only runs when SHOTS names a folder. */
 @RunWith(RobolectricTestRunner::class)
@@ -56,8 +59,14 @@ class MomentsTest {
         repeat(20) { Thread.sleep(20); rule.waitForIdle() }
     }
 
+    /** The page, and a sheet over it when one is open: that is a window of its own, over a page that Android dims. */
     private fun keep(name: String) {
-        val picture = rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
+        val page = rule.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap()
+        val picture = createBitmap(page.width, page.height)
+        Canvas(picture).apply {
+            drawBitmap(page, 0f, 0f, null)
+            ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { drawColor(0x99000000.toInt()); it.draw(this) }
+        }
         val file = File(File(folder, theme.name.lowercase()).apply { mkdirs() }, "$name.png")
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -121,7 +130,6 @@ class MomentsTest {
             pass(2500); keep("60-signing-4")
             rule.onAllNodes(hasText("Write case study 3")).onFirst().performClick()
             pass(900); keep("61-item-sheet")
-            println("ROOTS " + rule.onAllNodes(isRoot()).fetchSemanticsNodes().size)
         }
     }
 }

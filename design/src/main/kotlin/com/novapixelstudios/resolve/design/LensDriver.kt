@@ -51,7 +51,7 @@ enum class Pull { LET_GO, FELL_BACK, TAPPED }
 @Stable
 class LensDriver(private val calm: Boolean = false) {
     val lens = Lens()
-    val marbles = Marbles()
+    val marbles = Marbles(calm)
 
     /** The screen in dp, and how much of the bottom the system keeps for its own gesture. */
     var width = 390f; private set

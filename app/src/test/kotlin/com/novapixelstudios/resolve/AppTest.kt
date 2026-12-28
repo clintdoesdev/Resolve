@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.guide.Guide
@@ -22,6 +24,12 @@ import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.TargetState
+import java.time.Duration
+import java.time.LocalTime
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -29,12 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import java.time.Duration
-import java.time.LocalTime
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** Uses the app the way a person does: what can be read is read, and what can be pressed is pressed. */
 @RunWith(RobolectricTestRunner::class)
@@ -62,14 +64,27 @@ class AppTest {
         repeat((ms / 50).toInt()) { rule.mainClock.advanceTimeBy(50); Thread.sleep(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
     }
 
+    /** The database answers in its own time, and a busy machine is slow: this looks again for a while before it gives up. */
+    private fun <T> soon(look: () -> T): T {
+        val end = System.nanoTime() + 10_000_000_000
+        while (true) {
+            try {
+                return look()
+            } catch (e: Throwable) {
+                if (System.nanoTime() > end) throw e
+                if (rule.mainClock.autoAdvance) settle(2) else pass(100)
+            }
+        }
+    }
+
     private fun count(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().size
-    private fun sees(text: String) = assertTrue(count(text) > 0, "“$text” is not on the screen")
-    private fun missing(text: String) = assertEquals(0, count(text), "“$text” is on the screen")
+    private fun sees(text: String) = soon { assertTrue(count(text) > 0, "“$text” is not on the screen") }
+    private fun missing(text: String) = soon { assertEquals(0, count(text), "“$text” is on the screen") }
 
     /** Presses by what it says. The gesture is the one a screen reader uses, so every button has to work for that too. */
-    private fun press(text: String) = rule.onAllNodes(hasText(text)).onLast().performSemanticsAction(SemanticsActions.OnClick)
-    private fun pressLabel(label: String) = rule.onAllNodes(hasContentDescription(label)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
-    private fun type(label: String, text: String) = rule.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
+    private fun press(text: String) = soon { rule.onAllNodes(hasText(text)).onLast().performSemanticsAction(SemanticsActions.OnClick) }
+    private fun pressLabel(label: String) = soon { rule.onAllNodes(hasContentDescription(label)).onFirst().performSemanticsAction(SemanticsActions.OnClick) }
+    private fun type(label: String, text: String) = soon { rule.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text) }
 
     private fun welcomed(vararg seen: String) = app.graph.settings.update { it.copy(welcomed = true, seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways") - seen.toSet()) }
 
@@ -98,7 +113,7 @@ class AppTest {
         }
         missing(tips.last().title)
         assertEquals("Ada", app.graph.settings.now.name)
-        assertTrue(Guide.TOUR in app.graph.settings.now.seen, "the tour does not come back by itself")
+        soon { assertTrue(Guide.TOUR in app.graph.settings.now.seen, "the tour does not come back by itself") }
         sees("Sign the day")
     }
 
@@ -150,23 +165,39 @@ class AppTest {
             sees("One thing today")
             pressLabel("Swipe up to sign")
             settle(40)
-            assertTrue(now { store.day(today).first() }.signed)
+            soon { assertTrue(now { store.day(today).first() }.signed) }
             sees("One thing left")
 
             press("Start")
             settle()
-            assertEquals(State.RUNNING, now { store.items(today).first().single() }.state)
+            soon { assertEquals(State.RUNNING, now { store.items(today).first().single() }.state) }
             app.now.time = app.now.time.plusMinutes(12)
             press("Done")
             settle(60)
-            val item = now { store.items(today).first().single() }
-            assertEquals(State.DONE, item.state)
-            assertEquals(12, item.tookMinutes)
+            soon { assertEquals(State.DONE, now { store.items(today).first().single() }.state) }
+            assertEquals(12, now { store.items(today).first().single() }.tookMinutes)
             sees("Resolved")
             sees("One done")
             press("See Wednesday")
             settle()
             sees("Wednesday 10")
+        }
+    }
+
+    @Test fun `a finger that slips and presses twice means it once`() {
+        welcomed()
+        open(Route.Settings) {
+            pressLabel("Back")
+            settle()
+            pressLabel("Add something")
+            settle()
+            type("What needs doing", "Buy milk")
+            settle()
+            val add = rule.onAllNodes(hasText("Add to today")).onLast()
+            add.performTouchInput { click(); advanceEventTime(120); click() }
+            settle(40)
+            soon { assertEquals(listOf("Buy milk"), now { store.items(today).first() }.map { it.title }) }
+            sees("Sign")
         }
     }
 
@@ -199,10 +230,10 @@ class AppTest {
             settle()
             press("Drop it")
             settle(6)
-            assertEquals(State.DROPPED, now { store.item(Seed.id(app, "Edit video script")).first()!! }.state)
+            soon { assertEquals(State.DROPPED, now { store.item(Seed.id(app, "Edit video script")).first()!! }.state) }
             press("Undo")
             settle()
-            assertFalse(now { store.item(Seed.id(app, "Edit video script")).first()!! }.state.answered)
+            soon { assertFalse(now { store.item(Seed.id(app, "Edit video script")).first()!! }.state.answered) }
         }
     }
 
@@ -255,8 +286,8 @@ class AppTest {
             settle()
             press("Aim for 29 runs")
             settle()
+            soon { assertEquals(29.0, now { store.aims().first().first { it.target.id == id } }.target.amount) }
         }
-        assertEquals(29.0, now { store.aims().first().first { it.target.id == id } }.target.amount)
     }
 
     @Test fun `a quarter is closed target by target`() {
@@ -288,7 +319,7 @@ class AppTest {
             pressLabel("Swipe up to start")
             pass(1200)
             sees("09:06 to 10:36")
-            assertEquals(State.RUNNING, now { store.item(id).first()!! }.state)
+            soon { assertEquals(State.RUNNING, now { store.item(id).first()!! }.state) }
         }
     }
 

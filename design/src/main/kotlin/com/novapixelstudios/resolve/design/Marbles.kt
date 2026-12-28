@@ -34,11 +34,12 @@ private class Marble(var x: Float, var y: Float, var vx: Float, var vy: Float, v
 }
 
 /** Small glass marbles, one for each thing a day can hold. They float, push each other away, and can be taken in by the lens. */
-class Marbles {
+class Marbles(private val calm: Boolean = false) {
     private var list = listOf<Marble>()
     private var takeIn = false
     private var random = Random(11)
-    internal val any: Boolean get() = list.isNotEmpty()
+    /** True while something moves. For people who asked for less movement they just lie there. */
+    internal val any: Boolean get() = list.isNotEmpty() && (takeIn || !calm)
 
     fun clear() { list = emptyList(); takeIn = false }
 
@@ -54,6 +55,7 @@ class Marbles {
         ).apply {
             homeX = driver.width / 2 + cos(angle) * far * driver.width * .45f
             homeY = driver.height * .155f + sin(angle) * far * driver.height * .125f
+            if (calm) { x = homeX; y = homeY; scale = 1f }
         }
         driver.shake(.012f)
     }

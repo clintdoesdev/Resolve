@@ -32,7 +32,7 @@ data class Tip(val spot: String?, val title: String, val text: String, val page:
  */
 @Stable
 class Guide(private val shell: Shell) {
-    private class Spot(val scroll: BringIntoViewRequester) {
+    internal class Spot(val scroll: BringIntoViewRequester) {
         var at by mutableStateOf(Rect.Zero)
     }
 
@@ -104,13 +104,13 @@ class Guide(private val shell: Shell) {
     internal suspend fun reveal() { tip?.spot?.let { spots[it] }?.scroll?.bringIntoView() }
 
     @Composable
-    internal fun mark(key: String): Modifier {
+    internal fun place(key: String): Spot {
         val spot = remember(key) { Spot(BringIntoViewRequester()) }
         DisposableEffect(key) {
             spots[key] = spot
             onDispose { if (spots[key] === spot) spots.remove(key) }
         }
-        return Modifier.bringIntoViewRequester(spot.scroll).onGloballyPositioned { spot.at = it.boundsInRoot() }
+        return spot
     }
 
     companion object {
@@ -138,7 +138,10 @@ class Guide(private val shell: Shell) {
 
 /** Marks something a pop-up can point at. */
 @Composable
-fun Modifier.spot(key: String): Modifier = this then LocalShell.current.guide.mark(key)
+fun Modifier.spot(key: String): Modifier {
+    val spot = LocalShell.current.guide.place(key)
+    return bringIntoViewRequester(spot.scroll).onGloballyPositioned { spot.at = it.boundsInRoot() }
+}
 
 /** Shows a pop-up the first time this page is seen, once the page has settled. */
 @Composable

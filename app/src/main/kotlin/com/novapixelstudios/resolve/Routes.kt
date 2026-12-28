@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.navigation3.runtime.NavKey
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
@@ -59,35 +60,37 @@ sealed interface Route : NavKey {
     }
 }
 
-/** Where the user is, and how they got there. The first page is always a tab, or the welcome. */
+/**
+ * Where the user is, and how they got there. The first page is always a tab, or the welcome. Every change lands in one
+ * piece, so nothing is ever drawn from a stack that is empty for a moment.
+ */
 @Stable
 class Nav(first: List<Route>) {
     val stack = mutableStateListOf<Route>().apply { addAll(first) }
     val top: Route get() = stack.last()
 
-    fun go(to: Route) {
+    fun go(to: Route): Unit = Snapshot.withMutableSnapshot {
         when {
             to == top -> Unit
             to in Route.tabs -> start(to)
-            else -> stack.add(to)
+            else -> stack += to
         }
     }
 
     /** Opens [to] in place of the page that is there now. */
-    fun swap(to: Route) {
+    fun swap(to: Route): Unit = Snapshot.withMutableSnapshot {
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (to in Route.tabs) stack.clear()
-        if (stack.lastOrNull() != to) stack.add(to)
+        if (stack.lastOrNull() != to) stack += to
     }
 
-    fun back() {
+    fun back(): Unit = Snapshot.withMutableSnapshot {
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (top != Route.Today && top != Route.Welcome) start(Route.Today)
     }
 
-    /** Starts over from one page. */
-    fun start(vararg pages: Route) {
-        val keep = pages.toList()
+    /** Starts over from these pages. */
+    fun start(vararg pages: Route): Unit = Snapshot.withMutableSnapshot {
         stack.clear()
-        stack.addAll(keep)
+        stack += pages
     }
 
     companion object {

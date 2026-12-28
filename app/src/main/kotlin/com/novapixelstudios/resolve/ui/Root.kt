@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation3.runtime.NavEntry
@@ -139,7 +141,7 @@ fun Modifier.pullFade(glass: LensDriver): Modifier = graphicsLayer {
     renderEffect = if (blur > .5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(blur, blur, TileMode.Decal) else null
 }
 
-/** The old page loses focus, the new one finds it. */
+/** The old page loses focus, the new one finds it. A page on its way out no longer takes a touch. */
 @Composable
 private fun InFocus(content: @Composable () -> Unit) {
     val turn = LocalNavAnimatedContentScope.current.transition
@@ -159,7 +161,7 @@ private fun InFocus(content: @Composable () -> Unit) {
             val blur = soft * (if (coming) 12.dp else 9.dp).toPx()
             renderEffect = if (blur > .5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(blur, blur, TileMode.Decal) else null
             if (coming) translationY = soft * 10.dp.toPx() else { scaleX = 1 - soft * .015f; scaleY = scaleX }
-        },
+        }.then(if (coming) Modifier else Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }),
     ) { content() }
 }
 

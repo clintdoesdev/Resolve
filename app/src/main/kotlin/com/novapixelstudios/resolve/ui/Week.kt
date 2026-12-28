@@ -199,7 +199,7 @@ private fun Closing(shell: Shell, aim: Aim, last: Boolean, landed: Boolean) {
 
 @Composable
 private fun RowScope.Answer(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, wash: Color, ink: Color, onClick: () -> Unit) = Row(
-    Modifier.weight(1f).press(onClick = onClick).heightIn(min = 54.dp).clip(CircleShape).background(wash).padding(horizontal = 12.dp),
+    Modifier.weight(1f).press(once = true, onClick = onClick).heightIn(min = 54.dp).clip(CircleShape).background(wash).padding(horizontal = 12.dp),
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
     Icon(icon, size = 19.dp, color = ink)

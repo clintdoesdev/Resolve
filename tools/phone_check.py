@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Uses the app on a real phone or an emulator the way a person does, and keeps a picture of every step.
+
+    python3 tools/phone_check.py app-preview.apk --out pictures
+
+It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
+the screen off, the full alarm over the lock screen, and a restart. It fails when something is missing or crashes.
+The preview app is separate from the real one, so nothing of yours is touched.
+"""
+import argparse
+import datetime as dt
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "com.novapixelstudios.resolve.preview"
+MAIN = f"{APP}/com.novapixelstudios.resolve.MainActivity"
+
+
+class Failed(Exception):
+    pass
+
+
+def adb(*args, timeout=90, binary=False):
+    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    return done.stdout if binary else done.stdout.decode("utf-8", "replace")
+
+
+def sh(command, **how):
+    return adb("shell", command, **how)
+
+
+class Phone:
+    def __init__(self, out):
+        self.out = pathlib.Path(out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
+        self.w, self.h = int(size[0]), int(size[1])
+        self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
+        self.count = 0
+
+    # ---- eyes
+
+    def shot(self, name):
+        self.count += 1
+        (self.out / f"{self.count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+    def nodes(self):
+        """What a screen reader would find. Empty while something on the screen keeps moving."""
+        said = sh("uiautomator dump /sdcard/ui.xml")
+        if "dumped" not in said:
+            return []
+        try:
+            tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+        except ET.ParseError:
+            return []
+        found = []
+        for node in tree.iter("node"):
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+            if x2 > x1 and y2 > y1:
+                found.append((node.get("text") or "", node.get("content-desc") or "", (x1, y1, x2, y2)))
+        return found
+
+    def look(self, words, last=False):
+        hits = [n for n in self.nodes() if n[0] == words or n[1] == words] or [n for n in self.nodes() if words in n[0] or words in n[1]]
+        return hits[-1 if last else 0] if hits else None
+
+    def see(self, words, wait=15):
+        end = time.time() + wait
+        while time.time() < end:
+            hit = self.look(words)
+            if hit:
+                return hit
+            time.sleep(0.5)
+        raise Failed(f"“{words}” never showed up. On the screen: {[n[0] or n[1] for n in self.nodes() if n[0] or n[1]][:25]}")
+
+    def any_of(self, *words, wait=15):
+        end = time.time() + wait
+        while time.time() < end:
+            for w in words:
+                if self.look(w):
+                    return w
+            time.sleep(0.5)
+        raise Failed(f"None of {words} showed up")
+
+    # ---- hands
+
+    def tap_at(self, x, y):
+        sh(f"input tap {int(x)} {int(y)}")
+
+    def tap(self, words, wait=15, last=False):
+        self.see(words, wait)
+        x1, y1, x2, y2 = self.look(words, last)[2]
+        self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
+        time.sleep(0.8)
+
+    def pull(self, ms=450):
+        """Pulls the glass up from the bottom."""
+        x = self.w // 2
+        sh(f"input swipe {x} {int(self.h - 90 * self.dp)} {x} {int(self.h * .34)} {ms}")
+
+    def type(self, words):
+        sh("input text '" + words.replace(" ", "%s") + "'")
+
+    def key(self, code):
+        sh(f"input keyevent {code}")
+
+    def clock(self):
+        return dt.datetime.strptime(sh("date +%Y-%m-%dT%H:%M:%S").strip(), "%Y-%m-%dT%H:%M:%S")
+
+    def wake(self):
+        self.key(224)
+        time.sleep(1)
+
+    def unlock(self):
+        self.wake()
+        sh("wm dismiss-keyguard")
+        time.sleep(1)
+
+    def front(self):
+        lines = [l for l in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in l]
+        return " ".join(lines)
+
+    def crashed(self):
+        log = adb("logcat", "-b", "crash", "-d")
+        return log if APP in log else ""
+
+
+def check(phone, apk, restart):
+    def step(name):
+        print("·", name, flush=True)
+
+    step("install")
+    adb("uninstall", APP)
+    said = adb("install", "-r", "-g", apk, timeout=240)
+    if "Success" not in said:
+        raise Failed(f"The app was not installed: {said}")
+    adb("logcat", "-b", "crash", "-c")
+    phone.unlock()
+
+    step("first start")
+    print("  ", " ".join(l.strip() for l in sh(f"am start -W -n {MAIN}").splitlines() if "Time" in l))
+    phone.see("Swipe up to start", wait=30)
+    phone.shot("welcome")
+    phone.pull()
+    time.sleep(0.8)
+    phone.shot("the-name-through-the-lens")
+    time.sleep(5)
+    phone.shot("tasks-float-out")
+    # The marbles never rest, so this one button is pressed by where it is.
+    inset = 48 * phone.dp if "threebutton" in sh("cmd overlay list | grep '\\[x\\].*navbar'") else 24 * phone.dp
+    for _ in range(4):
+        phone.tap_at(phone.w / 2, phone.h - inset - (24 + 54 + 10 + 29) * phone.dp)
+        time.sleep(1.5)
+        if phone.look("Your name"):
+            break
+    phone.see("your day happen?")
+    phone.shot("set-up")
+    phone.tap("Next")
+    phone.see("Alarm check")
+    phone.shot("alarm-check")
+    phone.tap(phone.any_of("Later", "Go to my day"))
+
+    step("tips")
+    for i in range(8):
+        button = phone.any_of("Start my day", "Next")
+        phone.shot(f"tip-{i + 1}")
+        phone.tap(button)
+        if button == "Start my day":
+            break
+    phone.see("Nothing signed")
+    phone.shot("today-empty")
+
+    step("add an item by typing a line")
+    due = (phone.clock() + dt.timedelta(minutes=3)).replace(second=0)
+    phone.tap("Add something")
+    time.sleep(1.5)
+    phone.type(f"Call landlord today {due:%H:%M} 15 min")
+    time.sleep(1)
+    phone.shot("new-item")
+    phone.tap("Add to today")
+    phone.see("Call landlord")
+
+    step("sign the day")
+    phone.tap("Sign", last=True)
+    phone.see("One thing today")
+    phone.tap("Got it", wait=8)
+    phone.shot("sign-the-day")
+    phone.pull()
+    time.sleep(0.9)
+    phone.shot("signing")
+    phone.see("One thing left", wait=20)
+    time.sleep(1.5)
+    if phone.look("Got it"):
+        phone.shot("tip-ring")
+        phone.tap("Got it")
+    phone.shot("today-signed")
+    if APP not in sh("dumpsys alarm"):
+        raise Failed("No alarm is set")
+
+    step("a call with the screen off")
+    phone.key(223)
+    while phone.clock() < due + dt.timedelta(seconds=6):
+        time.sleep(1)
+    if "Call landlord" not in sh("dumpsys notification --noredact"):
+        raise Failed("The call did not come")
+    phone.wake()
+    phone.shot("the-call-on-the-lock-screen")
+    phone.unlock()
+
+    step("the timer")
+    sh(f"am start -W -n {MAIN}")
+    if phone.any_of("Got it", "Start") == "Got it":
+        phone.shot("tip-call")
+        phone.tap("Got it")
+    phone.tap("Start")
+    phone.see("left", wait=20)
+    time.sleep(1.5)
+    if phone.look("Got it"):
+        phone.tap("Got it")
+    phone.shot("timer")
+    phone.tap("Done")
+    phone.see("Resolved", wait=20)
+    time.sleep(2.5)
+    phone.shot("resolved")
+    phone.key(4)
+
+    step("the full alarm over the lock screen")
+    phone.tap("Alarm check")
+    phone.see("silence your alarms" if not phone.look("lets alarms through") else "lets alarms through")
+    for _ in range(4):
+        if phone.look("Ring a test"):
+            break
+        sh(f"input swipe {phone.w // 2} {int(phone.h * .75)} {phone.w // 2} {int(phone.h * .3)} 300")
+        time.sleep(0.6)
+    phone.tap("Ring a test")
+    phone.key(223)
+    time.sleep(14)
+    front = phone.front()
+    phone.shot("full-alarm")
+    if "AlarmActivity" not in front:
+        raise Failed(f"The alarm did not take over the screen: {front}")
+    phone.pull()
+    time.sleep(2)
+    if "AlarmActivity" in phone.front():
+        raise Failed("Pulling the glass up did not stop the test")
+    phone.unlock()
+
+    step("the alarm log")
+    sh(f"am start -W -n {MAIN}")
+    phone.tap("Alarm log")
+    phone.see("all within a minute", wait=20)
+    phone.shot("alarm-log")
+    late = [n[0] for n in phone.nodes() if "late" in n[0].lower() or n[0] == "On time"]
+    print("   how late the alarms were:", late)
+
+    step("the light theme and the year")
+    phone.key(4)
+    phone.key(4)
+    phone.see("Nothing left")
+    phone.tap("Light theme")
+    phone.shot("today-light")
+    phone.tap("Goals")
+    phone.shot("the-year-light")
+
+    if restart:
+        step("a restart")
+        phone.tap("Add something")
+        time.sleep(1.5)
+        later = phone.clock() + dt.timedelta(hours=2)
+        if later.date() == phone.clock().date():
+            phone.type(f"Stretch today {later:%H:%M} 10 min")
+            time.sleep(1)
+            phone.tap("Add to today")
+        adb("reboot")
+        time.sleep(20)
+        adb("wait-for-device", timeout=240)
+        for _ in range(120):
+            if sh("getprop sys.boot_completed").strip() == "1":
+                break
+            time.sleep(2)
+        time.sleep(25)
+        if APP not in sh("dumpsys alarm"):
+            raise Failed("The alarms were not set again after a restart")
+        print("   the alarms are set again")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("apk")
+    parser.add_argument("--out", default="pictures")
+    parser.add_argument("--no-restart", action="store_true")
+    options = parser.parse_args()
+    phone = Phone(options.out)
+    print(f"{sh('getprop ro.product.model').strip()}, Android {sh('getprop ro.build.version.release').strip()}, {phone.w}x{phone.h}")
+    problem = None
+    try:
+        check(phone, options.apk, not options.no_restart)
+    except Failed as failed:
+        problem = str(failed)
+        phone.shot("where-it-stopped")
+    crash = phone.crashed()
+    (phone.out / "log.txt").write_text(adb("logcat", "-d", "-t", "4000", timeout=120))
+    if crash:
+        problem = f"The app crashed.\n{crash[:4000]}"
+    if problem:
+        sys.exit(f"FAILED: {problem}")
+    print("Everything worked.")
+
+
+if __name__ == "__main__":
+    main()

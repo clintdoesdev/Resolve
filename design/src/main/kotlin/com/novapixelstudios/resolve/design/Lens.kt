@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.min
@@ -113,7 +113,7 @@ fun LensBox(lens: Lens, modifier: Modifier = Modifier, content: @Composable BoxS
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun Modifier.glass(lens: Lens, dark: Boolean): Modifier {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val shader = remember(resources) {
         RuntimeShader(resources.openRawResource(R.raw.lens).bufferedReader().use { it.readText() })
     }

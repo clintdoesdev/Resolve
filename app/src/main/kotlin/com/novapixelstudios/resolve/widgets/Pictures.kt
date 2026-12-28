@@ -49,7 +49,7 @@ internal object Pictures {
             p.color = when {
                 now -> g.look.ember.toArgb()
                 ends.isEmpty() -> over(g.look)
-                DayEnd.LEFT_OPEN in ends -> g.look.violet.toArgb()
+                DayEnd.LEFT_OPEN in ends -> g.look.ink3.toArgb()
                 else -> g.look.lime.toArgb()
             }
             val x = i * gap + gap / 2f

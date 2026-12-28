@@ -216,5 +216,5 @@ private fun nextDays(after: LocalDate, shell: Shell): List<LocalDate> =
 /** After the last answer: today has its moment, an older day goes quietly. */
 suspend fun Shell.afterAnswers(day: LocalDate) {
     val over = store.day(day).first().closed
-    if (over && day == today) { nav.start(Route.Today); nav.go(Route.Resolved(day.route)) } else nav.start(Route.Today)
+    if (over && day == today) nav.start(Route.Today, Route.Resolved(day.route)) else nav.start(Route.Today)
 }

@@ -46,7 +46,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -119,7 +122,7 @@ fun SlideBar(
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(look.track))
         Box(Modifier.width(wide * at).height(6.dp).clip(CircleShape).background(color))
         Box(
-            Modifier.offset(x = wide * at - knob / 2).size(knob).dropShadow(CircleShape, Shadow(18.dp, Color.Black.copy(alpha = if (look.dark) .45f else .2f), offset = DpOffset(0.dp, 6.dp)))
+            Modifier.offset { IntOffset((wide * at - knob / 2).roundToPx(), 0) }.size(knob).dropShadow(CircleShape, Shadow(18.dp, Color.Black.copy(alpha = if (look.dark) .45f else .2f), offset = DpOffset(0.dp, 6.dp)))
                 .clip(CircleShape).background(look.solid),
         )
     }
@@ -253,6 +256,7 @@ private fun Wheel(count: Int, chosen: Int, label: String, modifier: Modifier = M
     val row = 50.dp
     val list = rememberLazyListState(chosen)
     val change by rememberUpdatedState(onChange)
+    val middle by remember(list) { derivedStateOf { list.firstVisibleItemIndex } }
     LaunchedEffect(list) {
         snapshotFlow { list.isScrollInProgress to list.firstVisibleItemIndex }.distinctUntilChanged().filter { !it.first }.collect { change(it.second.coerceIn(0, count - 1)) }
     }
@@ -266,7 +270,7 @@ private fun Wheel(count: Int, chosen: Int, label: String, modifier: Modifier = M
         list, contentPadding = PaddingValues(vertical = row), flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(count) { i ->
-            val far = abs(i - list.firstVisibleItemIndex)
+            val far = abs(i - middle)
             Box(Modifier.height(row).width(84.dp), Alignment.Center) {
                 Txt(text(i), type(if (far == 0) 40 else 26, if (far == 0) 350 else 300, 1.1f, -.03f, figures = true), color = if (far == 0) look.ink else look.ink3)
             }
@@ -278,8 +282,8 @@ private fun Wheel(count: Int, chosen: Int, label: String, modifier: Modifier = M
 @Composable
 fun TimeWheels(hour: Int, minute: Int, modifier: Modifier = Modifier, onChange: (Int, Int) -> Unit) {
     val look = LocalLook.current
-    var h by remember { mutableStateOf(hour) }
-    var m by remember { mutableStateOf(minute / 5) }
+    var h by remember { mutableIntStateOf(hour) }
+    var m by remember { mutableIntStateOf(minute / 5) }
     Box(modifier.fillMaxWidth(), Alignment.Center) {
         Box(Modifier.width(216.dp).height(58.dp).clip(RoundedCornerShape(24.dp)).background(look.card2))
         Row(verticalAlignment = Alignment.CenterVertically) {

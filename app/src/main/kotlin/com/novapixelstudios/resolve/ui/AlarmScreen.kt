@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novapixelstudios.resolve.Graph
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.design.Backdrop
@@ -78,7 +79,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     val line = saved.lines[ring.itemId]
     var started by remember(ring.itemId) { mutableStateOf(false) }
     var done by remember(ring.itemId) { mutableStateOf(false) }
-    val ringing by alarms.ringing.live(alarms.ringing.value)
+    val ringing by alarms.ringing.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf(graph.now.local()) }
 
     LaunchedEffect(Unit) { glass.run() }

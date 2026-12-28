@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.novapixelstudios.resolve.BuildConfig
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.data.Backups
@@ -235,7 +237,7 @@ private fun SoundRow(title: String, sub: String, playing: Boolean, onClick: () -
 private fun Wave() {
     val look = LocalLook.current
     val calm = LocalCalm.current
-    var t by remember { mutableStateOf(0f) }
+    var t by remember { mutableFloatStateOf(0f) }
     if (!calm) LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { t = it / 1e9f % 1000 } }
     Canvas(Modifier.width(26.dp).height(20.dp)) {
         for (i in 0..3) {
@@ -341,4 +343,4 @@ fun AboutPage() {
     }
 }
 
-fun Context.web(url: String, onNone: () -> Unit) = try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { onNone() }
+fun Context.web(url: String, onNone: () -> Unit) = try { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } catch (_: ActivityNotFoundException) { onNone() }
