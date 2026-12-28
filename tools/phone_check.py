@@ -141,10 +141,17 @@ class Phone:
         self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
         time.sleep(0.8)
 
-    def pull(self, ms=450):
-        """Pulls the glass up from the bottom."""
+    def pull(self, label, picture=None, after=0.8):
+        """Pulls the glass up from the bottom, and again when a slow phone missed it."""
         x = self.w // 2
-        sh(f"input swipe {x} {int(self.h - 90 * self.dp)} {x} {int(self.h * .34)} {ms}")
+        for _ in range(4):
+            sh(f"input swipe {x} {int(self.h - 90 * self.dp)} {x} {int(self.h * .34)} 700")
+            time.sleep(after)
+            if picture:
+                self.shot(picture)
+            if not self.look(label):
+                return
+        raise Failed(f"The glass did not let go of “{label}”")
 
     def type(self, words):
         """Types, and waits until all of it has arrived. A slow phone drops letters, so what is missing is typed again."""
@@ -226,9 +233,7 @@ def check(phone, apk, restart):
     print("  ", " ".join(l.strip() for l in sh(f"am start -W -n {MAIN}").splitlines() if "Time" in l))
     phone.see("Swipe up to start", wait=60)
     phone.shot("welcome")
-    phone.pull()
-    time.sleep(0.8)
-    phone.shot("the-name-through-the-lens")
+    phone.pull("Swipe up to start", "the-name-through-the-lens")
     time.sleep(5)
     phone.shot("tasks-float-out")
     # The marbles never rest, so this one button is pressed by where it is.
@@ -271,9 +276,7 @@ def check(phone, apk, restart):
     phone.tap("Got it")
     phone.see("One thing today")
     phone.shot("sign-the-day")
-    phone.pull()
-    time.sleep(0.9)
-    phone.shot("signing")
+    phone.pull("Swipe up to sign", "signing")
     if phone.any_of("One ring for the whole day", "One thing left") == "One thing left":
         time.sleep(1.5)
     if phone.look("Got it"):
@@ -328,8 +331,7 @@ def check(phone, apk, restart):
     if "AlarmActivity" not in front:
         raise Failed(f"The alarm did not take over the screen: {front}")
     print("   it is over the lock screen" if phone.guarded() else "   the phone was not locked")
-    phone.pull()
-    time.sleep(2)
+    phone.pull("Swipe up to stop", after=2)
     if "AlarmActivity" in phone.front():
         raise Failed("Pulling the glass up did not stop the test")
     phone.unlock()
@@ -391,9 +393,7 @@ def check(phone, apk, restart):
             raise Failed(f"The full alarm did not take over the screen after the restart: {front}")
         if locked and not locked_storage():
             raise Failed("The phone was unlocked in the meantime, so this proves nothing")
-        phone.pull()
-        time.sleep(3)
-        phone.shot("started-from-the-lock-screen")
+        phone.pull("Swipe up to start", "started-from-the-lock-screen", after=3)
         phone.unlock()
         time.sleep(5)
         sh(f"am start -W -n {MAIN}")
@@ -423,6 +423,7 @@ def main():
         if problem:
             phone.shot("where-it-stopped")
         crash = phone.crashed()
+        (phone.out / "crashes.txt").write_text(adb("logcat", "-b", "crash", "-d"))
         (phone.out / "log.txt").write_text(adb("logcat", "-d", "-t", "6000", timeout=120))
         if crash:
             problem = f"The app crashed.\n{crash[:4000]}\n{problem or ''}"

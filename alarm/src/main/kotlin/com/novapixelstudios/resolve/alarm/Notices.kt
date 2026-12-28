@@ -42,20 +42,29 @@ class Notices(private val context: Context, private val now: Now, private val do
         })
     }
 
-    /** The notification for a ring, with where it goes. */
-    internal fun of(ring: Ring, saved: SavedPlan): Triple<String, Int, Notification> {
+    /**
+     * The notification for a ring, with where it goes, or null when its item has been answered. [over] is for when the
+     * ringing has stopped: it stays in the list, but does not pop up or take the screen again.
+     */
+    internal fun of(ring: Ring, saved: SavedPlan, over: Boolean = false): Triple<String, Int, Notification>? {
         val item = saved.plan.item(ring.itemId)
         return when {
-            item != null -> Triple(ITEM, idOf(item.id), if (ring.stage == Stage.TIME_UP) timeUp(ring, item) else call(ring, item, saved.lines[item.id]))
+            item != null -> Triple(ITEM, idOf(item.id), if (ring.stage == Stage.TIME_UP) timeUp(ring, item, over) else call(ring, item, saved.lines[item.id], over))
+            ring.itemId != null -> null
             ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
-            ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring))
+            ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over))
             else -> Triple(THE_DAY, 3, test(ring))
         }
     }
 
-    fun show(ring: Ring, saved: SavedPlan) = of(ring, saved).let { (tag, id, notice) -> post(tag, id, notice) }
+    fun show(ring: Ring, saved: SavedPlan, over: Boolean = false) { of(ring, saved, over)?.let { (tag, id, notice) -> post(tag, id, notice) } }
+
+    /** A service has to show something the moment it starts, even when there is nothing left to say. */
+    internal fun nothing(): Notification = base(DAY).setContentTitle(context.getString(R.string.answered)).setSilent(true).build()
 
     private fun post(tag: String, id: Int, notice: Notification) = manager.notify(tag, id, notice)
+
+    internal fun hide(tag: String, id: Int) = manager.cancel(tag, id)
 
     /** Clears calls that were answered and shows the timer of what is running. Runs with every sync. */
     internal fun follow(saved: SavedPlan, at: Long) {
@@ -81,7 +90,7 @@ class Notices(private val context: Context, private val now: Now, private val do
         // Android may keep a service's notification back for ten seconds, and the alarm's screen with it.
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
-    private fun call(ring: Ring, item: Item, line: String?): Notification {
+    private fun call(ring: Ring, item: Item, line: String?, over: Boolean): Notification {
         val loudest = ring.stage == Stage.FULL_ALARM
         val step = say.step(ring.stage)
         return base(if (loudest) ALARMS else CALLS)
@@ -92,17 +101,19 @@ class Notices(private val context: Context, private val now: Now, private val do
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(activity(doors.answer(item.id), "open-${item.id}"))
             .setOngoing(ring.stage != Stage.HEADS_UP)
+            .setSilent(over)
             .addAction(0, context.getString(R.string.start), answer(AnswerReceiver.START, item.id))
             .apply {
                 if (step > 0) setProgress(3, step, false)
                 if (Rules.canPutOff(item) && ring.stage != Stage.HEADS_UP) addAction(0, context.getString(R.string.later), answer(AnswerReceiver.LATER, item.id))
                 addAction(0, context.getString(R.string.cant), activity(doors.answer(item.id), "cant-${item.id}"))
-                if (loudest) setFullScreenIntent(activity(doors.alarm(ring), "alarm-${item.id}"), true)
+                if (loudest && !over) setFullScreenIntent(activity(doors.alarm(ring), "alarm-${item.id}"), true)
             }
             .build()
     }
 
-    private fun timeUp(ring: Ring, item: Item): Notification = base(CALLS)
+    private fun timeUp(ring: Ring, item: Item, over: Boolean): Notification = base(CALLS)
+        .setSilent(over)
         .setContentTitle(item.title)
         .setContentText(say.line(ring, item))
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -150,13 +161,14 @@ class Notices(private val context: Context, private val now: Now, private val do
             .build()
     }
 
-    private fun morning(ring: Ring): Notification = base(if (ring.loud) ALARMS else DAY)
+    private fun morning(ring: Ring, over: Boolean): Notification = base(if (ring.loud) ALARMS else DAY)
         .setContentTitle(context.getString(R.string.sign_the_day))
         .setContentText(context.getString(R.string.sign_the_day_sub))
         .setContentIntent(activity(doors.sign(), "sign"))
         .setCategory(if (ring.loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
         .setAutoCancel(true)
-        .apply { if (ring.loud) setFullScreenIntent(activity(doors.alarm(ring), "wake"), true) }
+        .setSilent(over)
+        .apply { if (ring.loud && !over) setFullScreenIntent(activity(doors.alarm(ring), "wake"), true) }
         .build()
 
     private fun test(ring: Ring): Notification = base(ALARMS)

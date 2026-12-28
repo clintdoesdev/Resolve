@@ -82,11 +82,12 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
 
     fun resize(width: Float, height: Float, bottom: Float) {
         if (width == this.width && height == this.height && bottom == this.bottom) return
-        val atDome = !held && sr.to > 250f && lens.visible
+        // Also when it is not there yet: the size of the system's own bar is only known after the first frame.
+        val atDome = !held && sr.to > 250f
         this.width = width
         this.height = height
         this.bottom = bottom
-        if (atDome) toDome(1f)
+        if (atDome) toDome(if (lit) 1.16f else 1f)
         wake()
     }
 
@@ -380,8 +381,8 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         lens.redraw()
     }
 
-    /** The finger is gone. True when it was pulled far enough, or flicked. */
-    fun release(vy: Float): Pull {
+    /** The finger is gone. The glass lets go when it was pulled far enough, or flicked, and [lifted] by the user. */
+    fun release(vy: Float, lifted: Boolean = true): Pull {
         if (!held) return Pull.FELL_BACK
         held = false
         val p = pulled
@@ -389,12 +390,12 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         sx.to = lens.x; sy.to = lens.y; sr.to = lens.r
         sx.speed = 0f; sr.speed = 0f
         sy.speed = clamp(vy, -2200f, 2200f)
-        if (p > ENOUGH || (vy < -FLICK && p > .12f)) {
+        if (lifted && (p > ENOUGH || (vy < -FLICK && p > .12f))) {
             beat = false
             return Pull.LET_GO
         }
         fallBack()
-        return if (abs(p) < .03f) Pull.TAPPED.also { shake(.04f) } else Pull.FELL_BACK
+        return if (lifted && abs(p) < .03f) Pull.TAPPED.also { shake(.04f) } else Pull.FELL_BACK
     }
 
     private fun fallBack() {

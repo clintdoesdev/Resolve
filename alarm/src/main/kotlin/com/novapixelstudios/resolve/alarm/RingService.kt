@@ -33,26 +33,29 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val ring = Alarms.ringOf(intent)
-        if (ring == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         val alarms = alarms
         val saved = alarms.saved()
-        val (tag, id, notice) = alarms.notices.of(ring, saved)
-        // A foreground notification has no tag, so the service holds a twin that is swapped for the real one below.
+        // While a full alarm rings, anything smaller is only shown, and the alarm keeps its place.
+        val alarm = current?.takeIf { it.stage.takesOver && ring?.stage?.takesOver != true }
+        val shown = (alarm ?: ring)?.let { alarms.notices.of(it, saved) }
+        // A foreground notification has no tag, so the service holds a twin while it rings. The real one is back when it is over.
         ServiceCompat.startForeground(
-            this, HOLD, notice,
+            this, HOLD, shown?.third ?: alarms.notices.nothing(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0,
         )
-        val busy = current?.stage?.takesOver == true && !ring.stage.takesOver
-        if (busy) {
+        if (alarm != null && ring != null && shown != null) {
             alarms.notices.show(ring, saved)
             return START_NOT_STICKY
         }
-        current?.let { old -> if (old.itemId != ring.itemId) alarms.notices.show(old, saved) }
+        if (ring == null || shown == null) {
+            // It was answered in the moment between the alarm and this.
+            finish()
+            return START_NOT_STICKY
+        }
+        // The last call of the same item goes when the next one rings.
+        alarms.notices.hide(shown.first, shown.second)
+        current?.let { old -> if (old.itemId != ring.itemId) alarms.notices.show(old, saved, over = true) }
         current = ring
-        held = Held(tag, id, ring)
         lock?.takeIf { it.isHeld }?.release()
         lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "resolve:ring").apply { acquire(HOLD_MS) }
         alarms.sounds(Ringing(ring))
@@ -70,14 +73,14 @@ class RingService : Service() {
     /** The sound is over. The notification stays, as a normal one. */
     private fun finish() {
         val ring = current
-        val h = held
         ringer.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (ring != null && h != null && !answered && ring.stage != Stage.TEST) alarms.notices.show(ring, alarms.saved())
+        if (ring != null && ring.stage != Stage.TEST) {
+            val saved = alarms.saved()
+            if (!alarms.isSettled(ring, saved)) alarms.notices.show(ring, saved, over = true)
+        }
         alarms.sounds(null)
         current = null
-        held = null
-        answered = false
         stopSelf()
     }
 
@@ -88,11 +91,6 @@ class RingService : Service() {
         running = null
         super.onDestroy()
     }
-
-    private class Held(val tag: String, val id: Int, val ring: Ring)
-
-    private var held: Held? = null
-    private var answered = false
 
     companion object {
         private const val HOLD = 7

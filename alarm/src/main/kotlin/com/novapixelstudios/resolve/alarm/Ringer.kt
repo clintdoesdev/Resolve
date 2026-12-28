@@ -83,17 +83,22 @@ internal class Ringer(private val context: Context) {
         silence()
         val rate = 16_000
         val samples = ShortArray(rate) { i -> if (i >= rate / 2) 0 else if ((i * 1040 / rate) % 2 == 0) 9000 else -9000 }
-        tone = AudioTrack.Builder()
-            .setAudioAttributes(attributes)
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(samples.size * 2)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build().apply {
-                write(samples, 0, samples.size)
-                setLoopPoints(0, samples.size, -1)
-                setVolume(gain)
-                play()
-            }
+        tone = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build().apply {
+                    write(samples, 0, samples.size)
+                    setLoopPoints(0, samples.size, -1)
+                    setVolume(gain)
+                    play()
+                }
+        } catch (_: RuntimeException) {
+            // The phone has no sound at all right now. The alarm still shows and shakes.
+            null
+        }
     }
 
     private fun silence() {

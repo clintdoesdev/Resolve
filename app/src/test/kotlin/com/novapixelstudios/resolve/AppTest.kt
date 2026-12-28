@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -184,6 +185,24 @@ class AppTest {
             press("See Wednesday")
             settle()
             sees("Wednesday 10")
+        }
+    }
+
+    @Test fun `only a finger that lets go signs the day`() {
+        now { store.add(Item(day = today, title = "Call landlord", start = LocalTime.of(17, 0), minutes = 15)) }
+        welcomed()
+        open(Route.Sign(today.route)) {
+            settle(20)
+            val dome = rule.onNode(hasContentDescription("Swipe up to sign"))
+            val far = Offset(0f, -300f * app.resources.displayMetrics.density)
+            // The swipe that goes home starts on the glass too. Android takes the finger away half way.
+            dome.performTouchInput { down(center); moveBy(far); cancel() }
+            settle(30)
+            assertFalse(now { store.day(today).first() }.signed)
+            // A slow phone only sees where the finger landed and where it left.
+            dome.performTouchInput { down(center); updatePointerBy(0, far); up() }
+            settle(40)
+            soon { assertTrue(now { store.day(today).first() }.signed) }
         }
     }
 

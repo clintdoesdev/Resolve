@@ -62,10 +62,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Plain images without Google's apps. The others are too slow without a graphics card.
+          # Plain images without Google's apps, which are too slow here. Android 17 restarts by itself without a graphics card.
           - { name: 8, api: "26", ram: 2048M }
           - { name: 15, api: "35", ram: 4096M }
-          - { name: 17, api: "37.0", ram: 4096M }
+          - { name: 16, api: "36", ram: 4096M }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

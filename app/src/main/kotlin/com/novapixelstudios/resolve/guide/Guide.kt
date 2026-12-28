@@ -71,11 +71,13 @@ class Guide(private val shell: Shell) {
     }
 
     fun next() {
+        // The card fades out for a moment after the last one, and can still be touched.
+        if (tip == null) return
         if (last) end() else { at++; arrive() }
     }
 
     fun back() {
-        if (at > 0) { at--; arrive() }
+        if (tip != null && at > 0) { at--; arrive() }
     }
 
     fun end() {

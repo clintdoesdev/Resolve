@@ -60,6 +60,11 @@ import com.novapixelstudios.resolve.design.type
 import com.novapixelstudios.resolve.ui.Shell
 import kotlin.math.roundToInt
 
+/** What a card says. It stays the same while the card fades out, when the guide has already moved on. */
+private data class Shown(val tip: Tip, val at: Int, val count: Int) {
+    val last: Boolean get() = at == count - 1
+}
+
 /**
  * The pop-up itself: everything goes dim except the thing it is about, a ring of light closes around that, and a card
  * next to it says one thing.
@@ -68,8 +73,8 @@ import kotlin.math.roundToInt
 fun PopUps(shell: Shell) {
     val guide = shell.guide
     val tip = guide.tip
-    var shown by remember { mutableStateOf<Tip?>(null) }
-    if (tip != null) shown = tip
+    var shown by remember { mutableStateOf<Shown?>(null) }
+    if (tip != null) shown = Shown(tip, guide.at, guide.tips.size)
     val seen by animateFloatAsState(if (tip != null) 1f else 0f, tween(if (tip != null) 320 else 200), label = "pop-up")
     val current = shown ?: return
     if (tip == null && seen < .01f) return
@@ -142,9 +147,9 @@ fun PopUps(shell: Shell) {
 }
 
 @Composable
-private fun Card(tip: Tip, guide: Guide, modifier: Modifier) {
+private fun Card(shown: Shown, guide: Guide, modifier: Modifier) {
     val look = LocalLook.current
-    val count = guide.tips.size
+    val (tip, at, count) = shown
     Column(
         modifier.clip(RoundedCornerShape(30.dp)).background(if (look.dark) Color(0xFF232027) else Color.White)
             .clickable(remember { MutableInteractionSource() }, indication = null) {}
@@ -153,16 +158,16 @@ private fun Card(tip: Tip, guide: Guide, modifier: Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Txt(tip.title, type(20, 560, 1.15f, -.01f), Modifier.weight(1f))
-            if (count > 1) Gauge(30.dp, (guide.at + 1f) / count, 3.dp, look.ember, Modifier.padding(end = 6.dp)) {
-                Txt("${guide.at + 1}", type(12, 560), color = look.ink2)
+            if (count > 1) Gauge(30.dp, (at + 1f) / count, 3.dp, look.ember, Modifier.padding(end = 6.dp)) {
+                Txt("${at + 1}", type(12, 560), color = look.ink2)
             }
         }
         Small(tip.text, Modifier.padding(end = 6.dp), size = 15)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            if (count > 1 && !guide.last) Quiet("Skip", Modifier.offset(x = (-12).dp)) { guide.end() }
+            if (count > 1 && !shown.last) Quiet("Skip", Modifier.offset(x = (-12).dp)) { guide.end() }
             Box(Modifier.weight(1f))
-            if (guide.at > 0) Quiet("Back") { guide.back() }
-            Pill(if (guide.last) (if (count > 1) "Start my day" else "Got it") else "Next", height = 48.dp, style = type(16, 560, 1.2f)) { guide.next() }
+            if (at > 0) Quiet("Back") { guide.back() }
+            Pill(if (shown.last) (if (count > 1) "Start my day" else "Got it") else "Next", height = 48.dp, style = type(16, 560, 1.2f)) { guide.next() }
         }
     }
 }

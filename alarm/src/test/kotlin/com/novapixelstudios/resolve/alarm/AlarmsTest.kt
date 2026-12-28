@@ -217,7 +217,7 @@ class AlarmsTest {
         val rings = listOf(Stage.HEADS_UP, Stage.CALL, Stage.FULL_ALARM, Stage.TIME_UP).map { Ring(item.id, it, now.time) } + listOf(Stage.WAKE, Stage.TEST, Stage.CLOSE_DAY).map { Ring(null, it, now.time) }
         // Android asks the notification itself. The question is not public, so it is asked by name.
         val atOnce = Notification::class.java.getMethod("shouldShowForegroundImmediately")
-        for (ring in rings) assertEquals(true, atOnce.invoke(alarms.notices.of(ring, alarms.saved()).third), "${ring.stage}")
+        for (ring in rings) assertEquals(true, atOnce.invoke(alarms.notices.of(ring, alarms.saved())!!.third), "${ring.stage}")
     }
 
     @Test

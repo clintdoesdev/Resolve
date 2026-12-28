@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
@@ -63,7 +64,7 @@ fun Dome(
                         glass.grab(down.position.x / dp, down.position.y / dp)
                         speed.addPosition(down.uptimeMillis, down.position)
                         var passed = false
-                        drag(down.id) { change ->
+                        fun follow(change: PointerInputChange) {
                             speed.addPosition(change.uptimeMillis, change.position)
                             val v = speed.calculateVelocity()
                             glass.pullTo(change.position.x / dp, change.position.y / dp, v.x / dp, v.y / dp)
@@ -72,7 +73,11 @@ fun Dome(
                             passed = past
                             change.consume()
                         }
-                        when (glass.release(speed.calculateVelocity().y / dp)) {
+                        // False when Android took the finger away, for example for the swipe that goes home. That is never an answer.
+                        val lifted = drag(down.id, ::follow)
+                        // A slow phone can skip straight to where the finger left the glass.
+                        if (lifted) currentEvent.changes.firstOrNull { it.id == down.id }?.let(::follow)
+                        when (glass.release(speed.calculateVelocity().y / dp, lifted)) {
                             Pull.LET_GO -> { haptics.play(Feeling.LET_GO); letGo() }
                             Pull.FELL_BACK -> Unit
                             Pull.TAPPED -> tap()

@@ -85,7 +85,7 @@ class Alarms(
     }
 
     /** True when what is ringing has had its answer, or was put off. */
-    private fun isSettled(ring: Ring?, saved: SavedPlan): Boolean {
+    internal fun isSettled(ring: Ring?, saved: SavedPlan): Boolean {
         val id = ring?.itemId ?: return false
         val item = saved.plan.item(id) ?: return true
         return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP) || item.callAt?.isAfter(now.local()) == true
