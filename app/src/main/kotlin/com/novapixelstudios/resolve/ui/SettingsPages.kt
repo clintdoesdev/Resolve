@@ -128,7 +128,7 @@ fun SettingsPage() {
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
             SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
-            if (canBend) SettingRow(Icons.Drop, "Simple glass", sub = "Easier for a slow phone. The glass stops bending what is under it", end = { Switch(s.plainGlass == true) }) {
+            if (canBend) SettingRow(Icons.Drop, "Simple glass", sub = "Easier for a slow phone. The glass is painted, and bends less", end = { Switch(s.plainGlass == true) }) {
                 shell.tick()
                 shell.graph.settings.update { it.copy(plainGlass = it.plainGlass != true) }
             }

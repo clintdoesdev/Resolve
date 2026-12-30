@@ -56,6 +56,20 @@ class LensDriverTest {
         assertEquals(0f, glass.gone + glass.pulled)
     }
 
+    @Test fun `a timer sleeps from one second to the next`() {
+        glass.resize(390f, 844f, 0f)
+        glass.timer(384f, 1f)
+        pass(4f)
+        var left = 900
+        repeat(20) {
+            glass.timeLeft(--left / 900f)
+            assertTrue(!glass.busy, "a quarter of an hour needs one picture a second")
+            assertEquals(left / 900f, glass.lens[Part.ARC], .0003f)
+        }
+        glass.timeLeft(.5f)
+        assertTrue(glass.busy, "five minutes more are a step that can be seen")
+    }
+
     /** A loop that never sleeps draws sixty pictures a second for nothing, and empties a battery. */
     @Test fun `it comes to rest wherever it goes`() {
         val ways = mapOf<String, LensDriver.() -> Unit>(

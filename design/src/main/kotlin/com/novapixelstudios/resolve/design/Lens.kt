@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
@@ -122,8 +123,8 @@ val canBend: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMI
 var asOldPhone = false
 
 /**
- * A screen with the glass over it. It bends whatever [content] draws. Before Android 13 the content is drawn once more
- * inside the glass, larger, and with [plain] the glass is only drawn on top of it.
+ * A screen with the glass over it. It bends whatever [content] draws. Before Android 13, and with [plain], the glass is
+ * painted, and the content is drawn once more inside it, larger and turned over at the edge.
  */
 @Composable
 fun LensBox(lens: Lens, modifier: Modifier = Modifier, plain: Boolean = false, content: @Composable BoxScope.() -> Unit) {
@@ -135,11 +136,17 @@ fun LensBox(lens: Lens, modifier: Modifier = Modifier, plain: Boolean = false, c
             drawContent()
             lens.watch()
             if (!lens.visible) return@drawWithContent
-            if (!plain) seeThrough(lens)
+            seeThrough(lens)
             drawFlatLens(lens, dark)
         }
     }
-    Box(modifier.then(glass), content = content)
+    // With glass over it, the page is kept as a picture. When only the glass moves, nothing on the page is drawn again, and
+    // what is seen through the glass comes from the same picture.
+    val picture = Modifier.graphicsLayer {
+        lens.watch()
+        compositingStrategy = if (lens.visible) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
+    Box(modifier.then(glass).then(picture), content = content)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

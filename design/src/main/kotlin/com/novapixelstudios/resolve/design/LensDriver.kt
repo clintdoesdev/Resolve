@@ -300,10 +300,12 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
 
     val timerRadius: Float get() = min(width * .37f, height * .2f)
 
-    /** Time passes. Between two calls the ring eases, so it never ticks. */
+    /** Time passes. The ring eases from one call to the next, so it never ticks. */
     fun timeLeft(left: Float) {
         if (soft[Part.ARC]?.let { abs(it.to - left) > .02f } == true) return
-        ease(Part.ARC, left, 6f)
+        // From about ten minutes on it moves less than two dp a second. Easing that would keep the glass awake for something nobody sees.
+        val far = abs(left - lens[Part.ARC])
+        if (far >= NEAR || Part.ARC in soft) ease(Part.ARC, left, 6f) else if (far > NEAR / 8) set(Part.ARC, left)
     }
 
     fun pause(paused: Boolean) {
@@ -509,6 +511,9 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         const val LIT = .62f
         const val ENOUGH = .42f
         const val FLICK = 550f
+
+        /** A step of the timer's ring that needs no easing, as a part of the ring. */
+        const val NEAR = .002f
 
         /** How long the page stays after the glass was let go, in seconds. The glass flies over it and shows it, larger and bent. */
         const val LEAVE = .42f

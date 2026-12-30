@@ -66,9 +66,11 @@ internal fun ContentDrawScope.seeThrough(lens: Lens) {
     val all = Path().apply { addOval(Rect(c, r)) }
     val middle = Path().apply { addOval(Rect(c, r * edge)) }
     clipPath(all) {
-        // Turned over, the page has to reach the rim. Otherwise its own side shows up as a line in the glass.
-        val wide = (r / min(c.x, size.width - c.x).coerceAtLeast(1f)).coerceIn(.72f, 1.2f)
-        clipPath(middle, ClipOp.Difference) { withTransform({ scale(-wide, -.72f, c) }) { this@seeThrough.drawContent() } }
+        // Turned over, the page has to reach the rim on every side. Otherwise its own end shows up as a line in the glass.
+        fun reach(at: Float, all: Float) = maxOf(.72f, min(r, at) / (all - at).coerceAtLeast(1f), min(r, all - at) / at.coerceAtLeast(1f))
+        clipPath(middle, ClipOp.Difference) {
+            withTransform({ scale(-reach(c.x, size.width), -reach(c.y, size.height), c) }) { this@seeThrough.drawContent() }
+        }
         clipPath(middle) { withTransform({ scale(larger, larger, c) }) { this@seeThrough.drawContent() } }
     }
 }

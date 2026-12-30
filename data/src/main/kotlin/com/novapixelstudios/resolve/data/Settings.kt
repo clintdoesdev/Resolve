@@ -28,7 +28,7 @@ data class Settings(
     val clockBackup: Boolean = false,
     /** A plain 520 Hz tone in place of the piano, for heavy sleepers. */
     val plainAlarm: Boolean = false,
-    /** The glass without the bend, for phones that are too slow for it. Until someone chooses, the app finds out by itself. */
+    /** Painted glass, for phones that are too slow for the one that bends. Until someone chooses, the app finds out by itself. */
     val plainGlass: Boolean? = null,
     /** The folder for weekly backups, as Android hands it out. */
     val backupFolder: String? = null,
@@ -88,7 +88,8 @@ class SettingsStore(context: Context) {
             wakeAlarm = prefs.getBoolean("wakeAlarm", base.wakeAlarm),
             clockBackup = prefs.getBoolean("clockBackup", base.clockBackup),
             plainAlarm = prefs.getBoolean("plainAlarm", base.plainAlarm),
-            plainGlass = if (prefs.contains("plainGlass")) prefs.getBoolean("plainGlass", false) else null,
+            // Not "plainGlass": the glass costs less than it did then, so every phone is measured once more.
+            plainGlass = if (prefs.contains("simpleGlass")) prefs.getBoolean("simpleGlass", false) else null,
             backupFolder = prefs.getString("backupFolder", null),
             lastBackup = prefs.getLong("lastBackup", 0),
             welcomed = prefs.getBoolean("welcomed", false),
@@ -118,7 +119,7 @@ class SettingsStore(context: Context) {
         putBoolean("wakeAlarm", s.wakeAlarm)
         putBoolean("clockBackup", s.clockBackup)
         putBoolean("plainAlarm", s.plainAlarm)
-        s.plainGlass?.let { putBoolean("plainGlass", it) } ?: remove("plainGlass")
+        s.plainGlass?.let { putBoolean("simpleGlass", it) } ?: remove("simpleGlass")
         putString("backupFolder", s.backupFolder)
         putLong("lastBackup", s.lastBackup)
         putBoolean("welcomed", s.welcomed)
