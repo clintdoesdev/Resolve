@@ -77,7 +77,13 @@ class Alarms(
 
     private val sounding = MutableStateFlow<Ringing?>(null)
     val ringing: StateFlow<Ringing?> = sounding
-    internal fun sounds(what: Ringing?) { sounding.value = what }
+    internal fun sounds(what: Ringing?) {
+        if (what != null) heard = what.ring
+        sounding.value = what
+    }
+
+    /** The last alarm that made a sound. The same one never starts again by itself. */
+    @Volatile private var heard: Ring? = null
 
     private val open: Boolean get() = users.isUserUnlocked
 
@@ -198,20 +204,22 @@ class Alarms(
      * Starts the sound. False when this phone does not let an app do that by itself, which can happen on Android 12 with
      * exact alarms switched off. Then there is only the notification, and [soundHere] once its page is open.
      */
-    private fun sound(ring: Ring): Boolean = try {
-        context.startForegroundService(RingService.intent(context, ring)) != null
+    private fun sound(ring: Ring, seen: Boolean = false): Boolean = try {
+        context.startForegroundService(RingService.intent(context, ring, seen)) != null
     } catch (_: IllegalStateException) {
         false
     }
 
     /**
-     * Called when the page of a full alarm opens. It is on the screen now, so nothing forbids the sound any more. Someone who
-     * opens it later, to end an alarm that has gone quiet, does not need to be called again.
+     * Called when the page of a full alarm opens, and again until this says true. The page is on the screen, so nothing forbids
+     * the sound any more, but Android can need a moment to see that. Someone who opens the page later, to end an alarm that has
+     * gone quiet, is not called again.
      */
-    fun soundHere(ring: Ring) { if (ringing.value == null && ring.at.isAfter(now.local().minusMinutes(1))) sound(ring) }
-
-    /** Called each time that page comes to the front. */
-    fun holdOn() = RingService.holdOn()
+    fun soundHere(ring: Ring): Boolean = when {
+        ringing.value != null -> RingService.holdOn()
+        ring == heard || ring.at.isBefore(now.local().minusMinutes(1)) -> true
+        else -> { sound(ring, seen = true); false }
+    }
 
     private fun SavedPlan.logged(row: RingRow, at: Long): SavedPlan {
         val id = row.itemId ?: return copy(log = log + row)

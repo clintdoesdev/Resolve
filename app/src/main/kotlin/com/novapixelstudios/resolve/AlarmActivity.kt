@@ -13,10 +13,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.novapixelstudios.resolve.alarm.Alarms
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.ui.AlarmScreen
 import com.novapixelstudios.resolve.ui.isDark
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The full alarm. It lights the screen and shows over the lock screen, and works before the first unlock after a restart. */
 class AlarmActivity : ComponentActivity() {
@@ -35,7 +38,7 @@ class AlarmActivity : ComponentActivity() {
         bars(dark = true)
         ring = Alarms.ringOf(intent)
         val due = ring ?: return finish()
-        if (savedInstanceState == null) graph.alarms.soundHere(due)
+        if (savedInstanceState == null) sound(due)
         setContent {
             val dark = isDark(graph)
             LaunchedEffect(dark) { bars(dark) }
@@ -45,15 +48,21 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        graph.alarms.holdOn()
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        ring = Alarms.ringOf(intent) ?: ring
+        ring = Alarms.ringOf(intent)?.also(::sound) ?: ring
+    }
+
+    /** Makes sure that this alarm can be heard, also on a phone that did not let the app make a sound before its page was open. */
+    private fun sound(due: Ring) {
+        if (graph.alarms.soundHere(due)) return
+        lifecycleScope.launch {
+            repeat(10) {
+                delay(700)
+                if (graph.alarms.soundHere(due)) return@launch
+            }
+        }
     }
 
     /** The volume keys silence the round, the way they do for a call. */

@@ -28,6 +28,7 @@ import java.io.File
 import java.time.Duration
 import java.time.LocalTime
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -59,13 +60,15 @@ class NoHomeScreenYet : ShadowAppWidgetManager() {
     }
 }
 
-/** What Android 9 to 11 make of a service that wants to hold on while battery use is set to Restricted: nothing, and without a word. */
+/** Android 9 to 13 while battery use is set to Restricted: a service that wants to hold on is ignored, and not told about it. */
 @Implements(Service::class)
-class NoHold : ShadowService() {
+class DeafAndroid : ShadowService() {
     @Implementation
-    public override fun startForeground(id: Int, notification: Notification) = Unit
+    public override fun startForeground(id: Int, notification: Notification) { if (listens) super.startForeground(id, notification) }
     @Implementation
-    public override fun startForeground(id: Int, notification: Notification, foregroundServiceType: Int) = Unit
+    public override fun startForeground(id: Int, notification: Notification, foregroundServiceType: Int) { if (listens) super.startForeground(id, notification, foregroundServiceType) }
+
+    companion object { var listens = false }
 }
 
 /** The service that rings, with everything it leaves in the list of notifications. */
@@ -92,7 +95,13 @@ class RingServiceTest {
         study = app.graph.store.items(today).first().single { it.must }.id
         call = app.graph.store.items(today).first().single { !it.must }.id
         app.now.time = today.atTime(9, 6)
+        holds(true)
     }
+
+    /** What Android says about the service: whether it is in the foreground. */
+    private fun holds(yes: Boolean) = shadowOf(app.getSystemService(ActivityManager::class.java)).setServices(
+        listOf(ActivityManager.RunningServiceInfo().apply { service = ComponentName(app, RingService::class.java); foreground = yes }),
+    )
 
     @After fun quiet() { service.destroy() }
 
@@ -174,13 +183,20 @@ class RingServiceTest {
     @Test fun `the page of an alarm rings only when nothing else does`() {
         val page = AppDoors(app).alarm(Ring(study, Stage.FULL_ALARM, app.now.time))
         fun open() = Robolectric.buildActivity(AlarmActivity::class.java, page).use { it.create() }
-        ring(study, Stage.FULL_ALARM)
+        ring(call, Stage.CALL)
         open()
         assertNull(shadowOf(app).nextStartedService)
         app.graph.alarms.silence()
         soon()
         open()
-        assertEquals(RingService::class.java.name, shadowOf(app).nextStartedService.component?.className)
+        val started = shadowOf(app).nextStartedService
+        assertEquals(RingService::class.java.name, started.component?.className)
+        service.get().onStartCommand(started, 0, 1)
+        assertNull(notices.single { it.title == "Write case study 3" }.fullScreenIntent, "its page is open already")
+        app.graph.alarms.silence()
+        soon()
+        open()
+        assertNull(shadowOf(app).nextStartedService, "it was silenced, so it stays quiet")
     }
 
     @Test fun `an alarm that has gone quiet can be opened without ringing again`() {
@@ -215,12 +231,21 @@ class RingServiceTest {
     }
 
     @Test
-    @Config(shadows = [NoHold::class])
-    fun `with battery use restricted, the alarm still opens its page`() {
-        shadowOf(app.getSystemService(ActivityManager::class.java)).setBackgroundRestricted(true)
+    @Config(shadows = [DeafAndroid::class])
+    fun `with battery use restricted, the alarm still opens its page, and only once`() {
+        val alarm = Ring(study, Stage.FULL_ALARM, app.now.time)
+        DeafAndroid.listens = false
+        holds(false)
         ring(study, Stage.FULL_ALARM)
         assertEquals("Write case study 3", notices.single().title)
         assertNotNull(notices.single().fullScreenIntent)
+        assertFalse(app.graph.alarms.soundHere(alarm), "the page is open, but Android has not seen it yet")
+
+        // Now it has. A notification that could open the page a second time must not be left.
+        DeafAndroid.listens = true
+        holds(true)
+        assertTrue(app.graph.alarms.soundHere(alarm))
+        assertNull(notices.single().fullScreenIntent)
         app.graph.alarms.silence()
         soon()
         assertNull(notices.single().fullScreenIntent)

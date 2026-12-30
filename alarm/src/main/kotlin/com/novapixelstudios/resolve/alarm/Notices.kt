@@ -75,7 +75,7 @@ class Notices(private val context: Context, private val now: Now, private val do
             ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
             ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over))
             ring.stage == Stage.SAVE -> Triple(THE_DAY, SAVE, save(ring, saved, over))
-            else -> Triple(THE_DAY, 3, test(ring))
+            else -> Triple(THE_DAY, 3, test(ring, over))
         }
     }
 
@@ -256,14 +256,15 @@ class Notices(private val context: Context, private val now: Now, private val do
         .apply { if (ring.loud && !over) setFullScreenIntent(activity(doors.alarm(ring), "wake"), true) }
         .build()
 
-    private fun test(ring: Ring): Notification = base(ALARMS)
+    private fun test(ring: Ring, over: Boolean): Notification = base(ALARMS)
         .setContentTitle(context.getString(R.string.test_title))
         .setContentText(context.getString(R.string.test_text))
         .setContentIntent(activity(doors.alarm(ring), "test"))
-        .setFullScreenIntent(activity(doors.alarm(ring), "test"), true)
         .setCategory(NotificationCompat.CATEGORY_ALARM)
         .setPriority(NotificationCompat.PRIORITY_MAX)
         .setAutoCancel(true)
+        .setSilent(over)
+        .apply { if (!over) setFullScreenIntent(activity(doors.alarm(ring), "test"), true) }
         .build()
 
     // ---- where a tap goes
