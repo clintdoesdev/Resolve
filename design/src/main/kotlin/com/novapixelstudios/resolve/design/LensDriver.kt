@@ -377,6 +377,15 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .4f); ease(Part.AURA, .9f); ease(Part.GLOW, .8f, 2.4f)
     }
 
+    /** Its light goes out where it is, for a page that is about to light it in its own way. False when it is not on the screen. */
+    fun goOut(): Boolean {
+        if (lens[Part.ALPHA] < .1f) return false
+        beat = false
+        ring = null
+        ease(Part.GLOW, 0f, 18f)
+        return true
+    }
+
     /** After a pull: it flies on to [y] and its light goes out on the way. The caller closes a new ring with [closeRing]. */
     fun swallow(y: Float, r: Float) {
         if (lens[Part.ALPHA] < .1f) return riseTo(y, r, accent)

@@ -347,8 +347,10 @@ class Phone:
         is looked after as well. The app sets its alarms again each time.
         """
         while True:
-            self.late_morning()
-            if self.clock() >= moment:
+            now = self.clock()
+            if self.emulator and not 8 <= now.hour < 17:
+                self.late_morning()
+            elif now >= moment:
                 return
             time.sleep(1)
 

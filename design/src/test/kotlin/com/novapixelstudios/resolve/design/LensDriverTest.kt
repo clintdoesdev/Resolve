@@ -1,6 +1,7 @@
 package com.novapixelstudios.resolve.design
 
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -34,6 +35,19 @@ class LensDriverTest {
         glass.closeRing(1780)
         repeat(6) { glass.step(.3f) }
         assertEquals(1f, glass.lens[Part.ARC])
+    }
+
+    @Test fun `its light goes out where it is before another page lights it`() {
+        glass.resize(390f, 844f, 0f)
+        assertFalse(glass.goOut(), "nothing goes out that is not there")
+        glass.come(360f, 140f, Light.LIME)
+        pass(2f)
+        assertTrue(glass.goOut())
+        pass(.2f)
+        assertTrue(glass.lens[Part.GLOW] < .05f)
+        assertEquals(1f, glass.lens[Part.ARC], "the ring stays whole while its light fades")
+        assertEquals(360f, glass.lens.y, .5f)
+        assertEquals(1f, glass.lens[Part.ALPHA], .01f)
     }
 
     @Test fun `it only lets go for a finger that was lifted`() {

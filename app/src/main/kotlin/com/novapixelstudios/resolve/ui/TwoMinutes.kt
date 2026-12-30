@@ -79,9 +79,8 @@ fun TwoPage(id: Long) {
         leaving = true
         if (!shell.did { shell.store.move(id, to, Reason.TOO_BIG, if (Rules.mustShrink(item)) Store.halved(item.minutes) else null) }) { leaving = false; return@later }
         shell.tick()
-        shell.nav.start(Route.Today)
         shell.say("You began. It is back ${Say.near(to, shell.today)}" + (item.start?.let { " at ${Say.time(it)}" } ?: ""), "Undo") { shell.undo(item) }
-        shell.resolvedIfOver(item.day)
+        shell.afterAnswers(item.day)
     }
 
     Hero(

@@ -215,6 +215,21 @@ class AppTest {
         }
     }
 
+    @Test fun `the last thing goes from the timer straight to the resolved day`() {
+        val id = now { store.add(Item(day = today, title = "Call landlord", start = LocalTime.of(17, 0), minutes = 15)) }
+        now { store.sign(today, store.items(today).first()); store.start(id) }
+        welcomed()
+        alive(Route.Focus(id)) {
+            press("Done")
+            var looks = 0
+            while (count("Resolved") == 0 && looks++ < 200) {
+                pass(50)
+                assertEquals(0, count("How it went"), "Today is there for a moment, and gone again")
+            }
+            sees("One done")
+        }
+    }
+
     @Test fun `what is asked to ring until it is answered is a must when the day is signed`() {
         welcomed()
         open(Route.Today) {

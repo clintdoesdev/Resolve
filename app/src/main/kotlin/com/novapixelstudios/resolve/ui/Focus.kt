@@ -225,10 +225,7 @@ fun Shell.finishFocus(item: Item) {
             sound.play(Sound.DONE)
             if (!did { store.done(item.id) }) return@later nav.start(Route.Today)
             delay(1500)
-            if (item.must || (stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE) nav.swap(Route.ProofOf(item.id)) else {
-                nav.start(Route.Today)
-                resolvedIfOver(item.day)
-            }
+            if (item.must || (stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE) nav.swap(Route.ProofOf(item.id)) else afterAnswers(item.day)
         } finally {
             delay(300)
             finishing = false

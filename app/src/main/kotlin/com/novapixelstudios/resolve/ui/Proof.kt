@@ -105,10 +105,7 @@ fun ProofPage(id: Long) {
     // Closing the day goes on with the next card. From anywhere else it is back to today.
     fun leave() {
         if (shell.nav.stack.any { page -> page is Route.Answer }) return shell.nav.back()
-        shell.act {
-            shell.nav.start(Route.Today)
-            shell.resolvedIfOver(it.day)
-        }
+        shell.act { shell.afterAnswers(it.day) }
     }
     Page(gap = 18.dp, foot = {
         Pill("Keep it", Modifier.fillMaxWidth()) {

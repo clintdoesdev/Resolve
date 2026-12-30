@@ -106,6 +106,7 @@ Taps, sliders, swipes, pages, the glass, moving, dropping and saving are silent.
 - Three colours have one meaning each: ember, or the light of the quarter, needs you now, lime is done, violet is moved. An icon or a position always says the same thing.
 - Headlines are two lines, light and then bold. Every time and count uses even figures (`figures = true`).
 - One big button on a page, at the bottom. Nothing to touch is smaller than 48 dp.
+- One step is one change of pages: `nav.start(Route.Today, Route.Resolved(day))`, never Today and then the next page a moment later. It looks hurried, and NavDisplay 1.2.2 fails when a change begins just as another one ends. 1.3 has that repaired.
 - A button that writes something ignores a second press right after the first (`Modifier.press(once = true)`, which every `Pill` has).
 - Words: say the fact, then offer the choice. No cheering, no guilt, no exclamation marks.
 
@@ -128,6 +129,10 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 ## Pop-ups for new users
 
 `guide/Guide.kt` holds all of them. The tour points at each part of the app after the first set-up. The others show once, the first time something happens, such as signing a day. A new page that needs explaining gets one with `Modifier.spot("name")` and one `Tip`. Settings → Show the tips again brings them all back.
+
+## Android 10
+
+It gives up on a window that waits half a second for room to draw, which happens to a slow phone that has just woken up. The last picture then stays, and nothing moves any more. `keepDrawing()` notices that and has the window laid out again. Every activity calls it in `onCreate`. `phone_check.py` brings that moment about on purpose.
 
 ## Checking your work
 

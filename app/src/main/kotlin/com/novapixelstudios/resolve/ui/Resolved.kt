@@ -85,6 +85,8 @@ fun ResolvedPage(date: LocalDate) {
         val r = min(min(room.width, 480f) * .33f, room.height * .42f).coerceAtMost(143f)
         val spot by rememberUpdatedState(Triple(room.x, room.y, r))
         LaunchedEffect(date) {
+            // From the timer it is here already, with the full ring of that one thing.
+            if (glass.goOut() && !calm) delay(200)
             val (x, y, size) = spot
             glass.riseTo(y, size, Light.LIME, x)
             shell.sound.play(Sound.DAY_RESOLVED)

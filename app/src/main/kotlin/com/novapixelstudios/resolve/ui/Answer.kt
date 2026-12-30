@@ -110,10 +110,7 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
                 val proof = p == Pick.DONE && (item.must || (shell.stepOf(item)?.proof ?: ProofKind.NONE) != ProofKind.NONE)
                 shell.say("${item.title}: " + when (p) { Pick.DONE -> "done"; Pick.MOVE -> "moved to ${Say.near(to, today)}"; Pick.DROP -> "dropped" }, "Undo") { shell.undo(item) }
                 when {
-                    id != null -> {
-                        shell.nav.start(Route.Today)
-                        if (proof) shell.nav.go(Route.ProofOf(item.id)) else shell.resolvedIfOver(item.day)
-                    }
+                    id != null -> if (proof) shell.nav.start(Route.Today, Route.ProofOf(item.id)) else shell.afterAnswers(item.day)
                     proof -> shell.nav.go(Route.ProofOf(item.id))
                     open.size == 1 -> {
                         delay(420)
@@ -219,7 +216,10 @@ private fun androidx.compose.foundation.layout.RowScope.Big(icon: ImageVector, t
 internal fun nextDays(after: LocalDate, shell: Shell): List<LocalDate> =
     generateSequence(after.plusDays(1)) { it.plusDays(1) }.take(14).filter { !shell.settings.hours.restsOn(it) }.take(2).toList().ifEmpty { listOf(after.plusDays(1), after.plusDays(2)) }
 
-/** After the last answer: today has its moment, an older day goes quietly. */
+/**
+ * After the last answer: today has its moment, an older day goes quietly. It is one change of pages. Today, and then the
+ * resolved day half a second later, is two in a row, and NavDisplay 1.2.2 can fail when one begins just as another ends.
+ */
 suspend fun Shell.afterAnswers(day: LocalDate) {
     val over = store.day(day).first().closed
     if (over && day == today) nav.start(Route.Today, Route.Resolved(day.route)) else nav.start(Route.Today)
