@@ -69,6 +69,7 @@ class Phone:
         size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
         self.w, self.h = int(size[0]), int(size[1])
         self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
+        self.sdk = int(sh("getprop ro.build.version.sdk"))
         self.emulator = "1" in sh("getprop ro.boot.qemu") + sh("getprop ro.kernel.qemu")
         self.pin = False
         if self.emulator:
@@ -171,6 +172,11 @@ class Phone:
 
     def tap(self, words, wait=30, last=False):
         x1, y1, x2, y2 = self.see(words, wait, last)[2]
+        if (y1 + y2) / 2 < 48 * self.dp:
+            # The page is scrolled, and this lies behind the bar of the system, which would take the tap.
+            sh(f"input swipe {self.w // 2} {int(self.h * .4)} {self.w // 2} {int(self.h * .75)} 300")
+            time.sleep(1.5)
+            x1, y1, x2, y2 = self.see(words, wait, last)[2]
         self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
         time.sleep(0.8)
 
@@ -316,6 +322,12 @@ class Phone:
         sh("dumpsys deviceidle unforce")
         sh("dumpsys battery reset")
 
+    def sounds(self):
+        """True while the app plays something as an alarm, or while this phone does not say who plays what."""
+        uid = re.search(r"(?:userId|appId)=(\d+)", sh(f"dumpsys package {APP}"))
+        players = [line for line in sh("dumpsys audio").splitlines() if "u/pid:" in line and "state:" in line]
+        return not players or any(f"u/pid:{uid[1]}/" in p and "state:started" in p and "USAGE_ALARM" in p for p in players)
+
     def restrict(self, on):
         """What the battery settings of Android call "Restricted"."""
         sh(f"cmd appops set {APP} RUN_ANY_IN_BACKGROUND {'ignore' if on else 'allow'}")
@@ -346,12 +358,16 @@ def ring_a_test(phone, picture):
     sh(f"am make-uid-idle {APP}")
     time.sleep(14)
     front = phone.front()
-    sounds = "isForeground=true" in sh(f"dumpsys activity services {APP}")
+    held = "isForeground=true" in sh(f"dumpsys activity services {APP}")
+    sounds = phone.sounds()
     phone.shot(picture)
     if "AlarmActivity" not in front:
         raise Failed(f"The alarm did not take over the screen: {front}")
     if not sounds:
-        raise Failed("The alarm's page is there, but the service that makes the sound is not")
+        raise Failed("The alarm's page is there, but there is no sound")
+    # Android 9 never lets a restricted app hold on to a service. The sound is there for as long as the page is.
+    if not held and phone.sdk != 28:
+        raise Failed("It rings, but Android may end the service that makes the sound")
     print("   it rings, and is over the lock screen" if phone.guarded() else "   it rings. The phone was not locked")
     phone.pull("Swipe up to stop", after=2)
     if "AlarmActivity" in phone.front():
@@ -437,7 +453,7 @@ def check(phone, apk, restart, pages):
     phone.any_of("silence your alarms", "lets alarms through")
     ring_a_test(phone, "full-alarm")
 
-    if int(sh("getprop ro.build.version.sdk")) >= 28:
+    if phone.sdk >= 28:
         step("the same, with battery use set to Restricted")
         phone.restrict(True)
         sh(f"am start -W -n {MAIN}")
