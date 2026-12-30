@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.combine
 class DraftLine(val key: String, item: Item, val why: Why, picked: Boolean) {
     var item by mutableStateOf(item)
         internal set
+
+    /** Whether it was written down as a must. A choice made in the draft stays until that changes. */
+    internal var asked = item.must
     var picked by mutableStateOf(picked)
         internal set
 }
@@ -65,13 +68,20 @@ class DraftModel(private val shell: Shell, val date: LocalDate) {
 
     private fun merge(candidates: List<Candidate>) {
         val old = lines.associateBy { it.key }
+        val fresh = mutableListOf<DraftLine>()
         val next = candidates.map { c ->
             val key = if (c.item.id != 0L) "item-${c.item.id}" else "step-${c.item.stepId}"
             old[key]?.also { line ->
                 // The words can change elsewhere. The choices made here stay.
-                line.item = c.item.copy(must = line.item.must, start = line.item.start ?: c.item.start)
-            } ?: DraftLine(key, c.item, c.why, c.picked)
+                val again = c.item.must != line.asked
+                line.asked = c.item.must
+                line.item = c.item.copy(must = if (again) c.item.must else line.item.must, start = line.item.start ?: c.item.start)
+                if (again) fresh += line
+            } ?: DraftLine(key, c.item, c.why, c.picked).also(fresh::add)
         }
+        // A must that was written down in the meantime only gets a place that is still free.
+        var free = Rules.MUSTS - next.count { it !in fresh && it.picked && it.item.must }
+        fresh.filter { it.item.must }.forEach { if (free > 0) free-- else it.item = it.item.copy(must = false) }
         lines.clear()
         lines.addAll(next)
         ready = true

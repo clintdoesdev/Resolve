@@ -55,6 +55,7 @@ import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.MarkKind
 import com.novapixelstudios.resolve.planner.QuickAdd
 import com.novapixelstudios.resolve.planner.Routine
+import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.SOMEDAY
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Step
@@ -115,26 +116,33 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         if (result.resultCode == Activity.RESULT_OK && heard != null) text = heard.replaceFirstChar { it.uppercase() }
     }
 
+    // Only a must rings until it is answered, so whoever asks for that gets a must. Until the day is signed it can be changed
+    // there, and an item that lost its place that way does not get it back because of another word.
+    val asked = level == Level.RELENTLESS && old.let { it == null || it.must || it.level != Level.RELENTLESS || it.start == null }
+    val must = asked && time != null && date != SOMEDAY
+
     fun save() = shell.act {
         val title = typed.title
         val before = old
+        suspend fun full() = shell.store.items(date).first().count { it.must && it.id != before?.id } >= Rules.MUSTS
         when {
             before != null -> {
-                shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId, parts = parts, stop = stop))
+                val none = must && !before.must && full()
+                shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId, must = before.must || must && !none, parts = parts, stop = stop))
                 shell.tick()
-                shell.say("Changed")
+                shell.say(if (none) "Changed. It is no must, that day has three already" else "Changed")
             }
             repeats.isNotEmpty() -> {
-                shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, level = level, parts = parts, stop = stop, from = if (date < today) today else date))
+                shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, must = asked && time != null, level = level, parts = parts, stop = stop, from = if (date < today) today else date))
                 shell.tick()
                 shell.say("Repeats ${daysSaid(repeats)}")
             }
             else -> {
-                val open = shell.store.day(date).first().signed
-                val item = Item(day = date, title = title, start = time, minutes = minutes, level = level, stepId = stepId, must = level == Level.RELENTLESS && open && time != null, parts = parts, stop = stop)
-                shell.store.add(item)
+                // A signed day says no to a fourth must. Before that, signing is where the three are chosen.
+                val none = must && !shell.store.day(date).first().signed && full()
+                shell.store.add(Item(day = date, title = title, start = time, minutes = minutes, level = level, stepId = stepId, must = must && !none, parts = parts, stop = stop))
                 shell.tick()
-                shell.say(if (date == SOMEDAY) "Kept for later" else "Added to ${Say.near(date, today)}${time?.let { ", ${Say.time(it)}" } ?: ""}")
+                shell.say(if (date == SOMEDAY) "Kept for later" else "Added to ${Say.near(date, today)}${time?.let { ", ${Say.time(it)}" } ?: ""}" + if (none) ". It is no must, that day has three already" else "")
             }
         }
         shell.nav.back()
@@ -187,7 +195,14 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")
             Levels(level) { handLevel = it; shell.tick() }
-            if (level == Level.RELENTLESS) Small("It rings until you act on the days you make it a must.", Modifier.padding(horizontal = 4.dp))
+            if (level == Level.RELENTLESS) Small(
+                when {
+                    time == null -> "Only a must rings until you act, and a must needs a start time."
+                    asked -> "It rings until you act. That makes it a must, one of three a day."
+                    else -> "It rings until you act on the days you make it a must."
+                },
+                Modifier.padding(horizontal = 4.dp),
+            )
             if (level == Level.RELENTLESS) StopField(stop) { sheet = "stop" }
         }
         if (id == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

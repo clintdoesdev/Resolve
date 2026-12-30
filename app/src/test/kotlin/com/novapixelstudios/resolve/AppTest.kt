@@ -30,6 +30,7 @@ import com.novapixelstudios.resolve.data.Backups
 import com.novapixelstudios.resolve.guide.Guide
 import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.Part
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Ring
@@ -76,7 +77,13 @@ class AppTest {
     // ---- hands and eyes
 
     private fun <T> now(block: suspend () -> T): T = runBlocking { block() }
-    private fun open(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { settle(); use() }
+    private fun open(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use {
+        settle()
+        // In a test the database answers on a thread of its own, now and then in the middle of the first composition, and then the
+        // page never hears of it. On a phone both happen on the main thread, one after the other.
+        if (words().isEmpty()) { it.recreate(); settle() }
+        use()
+    }
 
     /** For pages on which something always moves. */
     private fun alive(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { pass(1500); use() }
@@ -211,6 +218,45 @@ class AppTest {
             press("See Wednesday")
             settle()
             sees("Wednesday 10")
+        }
+    }
+
+    @Test fun `what is asked to ring until it is answered is a must when the day is signed`() {
+        welcomed()
+        open(Route.Today) {
+            pressLabel("Add something")
+            settle()
+            type("What needs doing", "Stretch today 17:00 10 min must")
+            settle()
+            sees("That makes it a must")
+            press("Add to today")
+            settle()
+            press("Sign")
+            settle()
+            sees("and it is a must")
+            // A second thought on the way: three calls are enough, or rather not.
+            val item = now { store.items(today).first().single() }
+            now { store.edit(item.copy(level = Level.FIRM, must = false)) }
+            sees("is it a must?")
+            now { store.edit(item) }
+            sees("and it is a must")
+            pressLabel("Swipe up to sign")
+            settle(40)
+            soon { assertTrue(now { store.day(today).first() }.signed) }
+        }
+        assertTrue(now { store.items(today).first().single() }.must)
+    }
+
+    @Test fun `a fourth must is written down as something else`() {
+        now { for (h in 9..11) store.add(Item(day = today, title = "Must $h", start = LocalTime.of(h, 0), must = true, level = Level.RELENTLESS)) }
+        welcomed()
+        open(Route.Add()) {
+            type("What needs doing", "Stretch today 17:00 10 min must")
+            settle()
+            press("Add to today")
+            settle()
+            soon { assertFalse(now { store.items(today).first() }.single { it.title == "Stretch" }.must) }
+            sees("that day has three already")
         }
     }
 
