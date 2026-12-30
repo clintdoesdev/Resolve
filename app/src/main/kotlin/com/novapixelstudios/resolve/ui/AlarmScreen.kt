@@ -102,7 +102,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     LaunchedEffect(Unit) { while (true) { now = graph.now.local(); delay(1000 - graph.now.ms() % 1000) } }
     LaunchedEffect(ring.itemId) {
         val id = ring.itemId
-        if (id != null && graph.unlocked) graph.store.item(id).distinctUntilChanged().collect { fresh ->
+        if (id != null && graph.unlocked) graph.store.item(id).distinctUntilChanged().follow { fresh ->
             item = fresh
             // It was answered from the notification, so there is nothing left to ring for.
             if (!started && !done && fresh?.state != State.OPEN) onClose()

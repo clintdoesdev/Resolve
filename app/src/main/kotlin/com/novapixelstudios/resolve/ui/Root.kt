@@ -103,8 +103,8 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
 
     shell.copyMusts = copyMusts
     LaunchedEffect(Unit) { glass.run() }
-    LaunchedEffect(Unit) { graph.store.aims().collect { shell.aims = it; onReady() } }
-    LaunchedEffect(shell.today) { graph.store.history(shell.today).collect { shell.history = it } }
+    LaunchedEffect(Unit) { graph.store.aims().follow { shell.aims = it; onReady() } }
+    LaunchedEffect(shell.today) { graph.store.history(shell.today).follow { shell.history = it } }
     Clock(shell)
     FirstOpenOfTheYear(shell)
     FirstOpenOfTheQuarter(shell)

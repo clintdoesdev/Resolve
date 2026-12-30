@@ -31,8 +31,10 @@ import com.novapixelstudios.resolve.planner.Step
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What every page can reach: the data, the glass, the sounds, the way around, and a place to say something short. */
 @Stable
@@ -126,4 +128,10 @@ val LocalShell = staticCompositionLocalOf<Shell> { error("No shell around this p
 
 /** The latest value of a flow, for as long as the page can be seen. */
 @Composable
-fun <T> Flow<T>.live(first: T): State<T> = collectAsStateWithLifecycle(first)
+fun <T> Flow<T>.live(first: T): State<T> = collectAsStateWithLifecycle(first, context = Dispatchers.Main.immediate)
+
+/**
+ * Takes in what a flow brings, always on the main thread, where the pages are put together. A page that is just being put
+ * together can miss a change that is made on another thread.
+ */
+suspend fun <T> Flow<T>.follow(take: suspend (T) -> Unit) = withContext(Dispatchers.Main.immediate) { collect { take(it) } }

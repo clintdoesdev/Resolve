@@ -63,7 +63,7 @@ class DraftModel(private val shell: Shell, val date: LocalDate) {
                 date, day.freeMinutes, items.filter { !it.state.answered }, steps,
                 paceOf = { id -> aims.firstOrNull { it.target.id == id }?.pace(date) }, someday = someday, rest = rest,
             )
-        }.collect(::merge)
+        }.follow(::merge)
     }
 
     private fun merge(candidates: List<Candidate>) {

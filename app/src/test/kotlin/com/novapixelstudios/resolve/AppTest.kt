@@ -77,13 +77,7 @@ class AppTest {
     // ---- hands and eyes
 
     private fun <T> now(block: suspend () -> T): T = runBlocking { block() }
-    private fun open(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use {
-        settle()
-        // In a test the database answers on a thread of its own, now and then in the middle of the first composition, and then the
-        // page never hears of it. On a phone both happen on the main thread, one after the other.
-        if (words().isEmpty()) { it.recreate(); settle() }
-        use()
-    }
+    private fun open(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { settle(); use() }
 
     /** For pages on which something always moves. */
     private fun alive(route: Route, use: () -> Unit) = ActivityScenario.launch<MainActivity>(AppDoors(app).to(route)).use { pass(1500); use() }

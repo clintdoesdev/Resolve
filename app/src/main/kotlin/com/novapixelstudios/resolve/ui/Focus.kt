@@ -78,8 +78,8 @@ fun FocusPage(id: Long) {
         val start = shell.from
         shell.from = null
         var begun = false
-        shell.store.item(id).collect { now ->
-            if (now == null || now.state != State.RUNNING || shell.finishing) return@collect
+        shell.store.item(id).follow { now ->
+            if (now == null || now.state != State.RUNNING || shell.finishing) return@follow
             val left = part(now, shell.graph.now.ms())
             if (!begun) { begun = true; shell.glass.timer(shell.glass.height * MIDDLE, left, start) } else if (shell.graph.now.ms() - first > 700) shell.glass.timeLeft(left)
             if (now.paused) shell.glass.pause(true) else if (begun) shell.glass.pause(false)
