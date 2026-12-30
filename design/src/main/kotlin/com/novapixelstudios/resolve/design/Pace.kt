@@ -17,9 +17,12 @@ internal class Pace {
         }
         frames[count++ % frames.size] = frame
         // Nobody should wait for 24 of these.
-        if (count >= STUCK_FOR && (1..STUCK_FOR).all { frames[(count - it) % frames.size] > SECOND / 7 }) return true
+        if (crawls) return true
         return count >= frames.size && frames.sorted()[frames.size / 2] > SECOND / 28
     }
+
+    /** True for a phone that nearly stands still: seven pictures a second, or less. */
+    val crawls: Boolean get() = count >= STUCK_FOR && (1..STUCK_FOR).all { frames[(count - it) % frames.size] > SECOND / 7 }
 
     private companion object {
         const val SECOND = 1_000_000_000L

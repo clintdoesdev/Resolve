@@ -634,7 +634,7 @@ def a_day(phone, step):
     phone.shot("a-photo-to-stop-it")
     if phone.look("Take the photo"):
         phone.tap("Take the photo")
-    print("  ", phone.any_of("Kept. Now begin", "so a swipe will do"))
+    print("  ", phone.any_of("Kept. Now begin", "so a swipe will do", wait=60))
     phone.pull("Swipe up to end it", after=2)
     phone.see("How it stops")
     phone.tap("Done")

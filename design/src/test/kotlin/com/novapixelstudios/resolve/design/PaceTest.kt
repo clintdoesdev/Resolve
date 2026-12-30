@@ -24,7 +24,13 @@ class PaceTest {
         assertEquals(-1, feed(200) { 17 })
     }
 
-    @Test fun `twenty frames a second is too slow`() = assertTrue(feed(600) { 50 } in 20..60)
+    @Test fun `twenty frames a second is too slow`() {
+        assertTrue(feed(600) { 50 } in 20..60)
+        assertFalse(pace.crawls)
+    }
 
-    @Test fun `a phone that nearly stands still does not have to wait long`() = assertTrue(feed(600) { 300 } in 5..12)
+    @Test fun `a phone that nearly stands still does not have to wait long`() {
+        assertTrue(feed(600) { 300 } in 5..12)
+        assertTrue(pace.crawls)
+    }
 }

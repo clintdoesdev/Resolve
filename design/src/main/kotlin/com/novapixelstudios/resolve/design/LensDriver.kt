@@ -13,6 +13,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 
 internal fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 internal fun clamp(x: Float, a: Float = 0f, b: Float = 1f) = x.coerceIn(a, b)
@@ -89,6 +90,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     private var changing = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var pace: Pace? = Pace()
+    private var crawls = false
 
     private class Ring(val seconds: Float, val from: Float, val to: Float) { var t = 0f }
 
@@ -114,13 +116,18 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         while (true) {
             if (!busy) wake.receive()
             var last = withFrameNanos { it }
-            while (busy) withFrameNanos { now ->
-                if (lens.visible && pace?.tooSlow(now - last) == true) {
-                    pace = null
-                    onSlow()
+            while (busy) {
+                withFrameNanos { now ->
+                    if (lens.visible) pace?.takeIf { it.tooSlow(now - last) }?.let {
+                        crawls = it.crawls
+                        pace = null
+                        onSlow()
+                    }
+                    step((now - last) / 1e9f)
+                    last = now
                 }
-                step((now - last) / 1e9f)
-                last = now
+                // The beat has no end. A phone that nearly stands still would do nothing else any more, not even feel a finger.
+                if (crawls && beat && !held) delay(250)
             }
         }
     }
