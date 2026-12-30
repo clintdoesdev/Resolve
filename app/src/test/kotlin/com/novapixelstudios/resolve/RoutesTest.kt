@@ -12,7 +12,7 @@ class RoutesTest {
      */
     @Test fun `the four tabs are there, whichever page is loaded first`() {
         val places = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }.toTypedArray()
-        for (first in listOf("Today", "Calendar", "Goals", "Insights", "Settings")) URLClassLoader(places, ClassLoader.getPlatformClassLoader()).use { fresh ->
+        for (first in listOf("Today", "Calendar", "Goals", "Insights", "Settings")) URLClassLoader(places, ClassLoader.getSystemClassLoader().parent).use { fresh ->
             Class.forName("com.novapixelstudios.resolve.Route\$$first", true, fresh)
             val route = Class.forName("com.novapixelstudios.resolve.Route", true, fresh).getField("Companion").get(null)
             val tabs = route.javaClass.getMethod("getTabs").invoke(route) as List<*>
