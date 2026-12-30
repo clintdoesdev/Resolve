@@ -107,7 +107,8 @@ class Phone:
 
     def look(self, words, last=False):
         """Finds something by exactly these words, or else by words that hold them."""
-        nodes = self.nodes()
+        # Android sees nothing while something moves. One empty look proves nothing, so it looks again.
+        nodes = self.nodes() or self.nodes() or self.nodes()
         if any("isn't responding" in n[0] and "Preview" not in n[0] and "RESOLVE" not in n[0] for n in nodes):
             # The launcher of a slow emulator, not this app. Without a tap, its question stays on top of everything.
             for text, _, (x1, y1, x2, y2) in nodes:
@@ -389,9 +390,9 @@ def check(phone, apk, restart):
         phone.shot("tip-call")
         phone.tap("Got it")
     phone.tap("Start")
-    if phone.any_of("The ring is the time left", "min left") == "min left":
-        time.sleep(1.5)
-    if phone.look("Got it"):
+    seen = phone.any_of("The ring is the time left", "min left")
+    time.sleep(1.5)
+    if seen == "The ring is the time left" or phone.look("Got it"):
         phone.tap("Got it")
     phone.shot("timer")
     phone.tap("Done")
