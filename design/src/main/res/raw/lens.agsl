@@ -1,8 +1,9 @@
-// The lens. One liquid-glass sphere that bends whatever is under it, with a band of light caught inside.
+// The lens. One ball of clear glass that bends whatever is under it, with a band of light caught inside.
 // Runs on Android 13 and up as a RenderEffect over the whole screen (see Lens.kt). All sizes are in pixels.
 
 uniform shader content;      // the screen, drawn by Compose
 uniform float2 size;         // of the screen
+uniform float  dp;           // pixels in one dp
 uniform float2 center;       // of the lens
 uniform float  radius;
 uniform float  alpha;        // 0 hides it
@@ -10,6 +11,7 @@ uniform float2 stretch;      // direction it moves in, length 0 to 0.16
 uniform float  time;         // seconds
 uniform float  wobble;       // 0 to 0.06
 uniform float  haze;         // how milky the body is: 0.2 to read through, 0.5 at rest
+uniform float  bend;         // 1 bends like a ball of glass, 0 leaves the words in it easy to read
 uniform float  dark;         // 1 dark theme, 0 light
 // the light inside: part of a ring, or all of it
 uniform float2 lightAt;      // centre of the ring, from the centre of the lens
@@ -27,6 +29,30 @@ uniform float3 soft;         // inner edge
 const float TAU = 6.2831853;
 
 float3 grab(float2 p) { return content.eval(clamp(p, float2(1.0), size - 1.0)).rgb; }
+
+// How much of a lit window the glass shows when it looks along [ray]. It hangs at [at], is [halfs] big, and is brighter on
+// one side, the way a real one is.
+float window(float3 ray, float3 at, float2 halfs, float blur) {
+    float t = dot(ray, at);
+    if (t <= 0.02) return 0.0;
+    float3 v = normalize(float3(0.0, 1.0, 0.0) - at * at.y);
+    float3 u = cross(v, at);
+    float2 on = float2(dot(ray, u), dot(ray, v)) / t;
+    float2 a = abs(on) - halfs + blur * 1.5;
+    float o = length(max(a, 0.0)) + min(max(a.x, a.y), 0.0) - blur * 1.5;
+    // The bars of the window: one down the middle, one across.
+    float bars = smoothstep(0.2, 1.0, abs(on.x) / (halfs.x * 0.13)) * smoothstep(0.2, 1.0, abs(on.y + halfs.y * 0.12) / (halfs.x * 0.13));
+    return (1.0 - smoothstep(-blur, blur, o)) * (0.25 + 0.75 * smoothstep(halfs.y, -halfs.y, on.y)) * mix(1.0, bars, 0.85);
+}
+
+// A long light seen along the side of the glass: sharp towards the edge, fading inwards, thin at both ends.
+float crescent(float d, float along, float reach, float edge, float wide, float aa) {
+    float t = clamp((along - reach) / (1.0 - reach), 0.0, 1.0);
+    float w = wide * pow(t, 0.55);
+    if (w <= 0.0005) return 0.0;
+    float x = (edge - d) / w;
+    return smoothstep(-aa / w, aa / w, x) * pow(clamp(1.0 - x, 0.0, 1.0), 1.35) * smoothstep(0.0, 0.35, t);
+}
 
 half4 main(float2 p) {
     float3 under = content.eval(p).rgb;
@@ -51,25 +77,33 @@ half4 main(float2 p) {
 
     float3 c = outer;
     if (d < 1.02) {
-        // bend: nothing in the middle, everything at the rim, each colour by a different amount
-        float k = smoothstep(0.50, 1.0, d);
-        float b = 1.62 * k * k;
+        // bend: a little larger in the middle, everything at the rim, each colour by a different amount
+        float big = smoothstep(170.0, 300.0, r / dp);
+        float ball = smoothstep(195.0, 150.0, r / dp);
+        float near = mix(mix(0.95, mix(0.82, 0.70, ball), bend), 1.0, big);
+        float k = smoothstep(mix(0.72, mix(0.58, 0.44, ball), bend), 1.0, d);
+        float b = 1.42 * k * k;
         float3 sum = float3(0.0);
         c = float3(0.0);
         for (int i = 0; i < 8; i++) {
             float t = float(i) / 7.0;
             float3 w = max(float3(smoothstep(0.62, 0.0, t), 1.0 - abs(t - 0.5) * 2.2, smoothstep(0.38, 1.0, t)), float3(0.0)) + 0.02;
-            c += grab(center + dir * (d - b * mix(0.945, 1.06, t)) * r) * w;
+            // The edge shows a lot of screen in a few points, so the eight looks also spread sideways there.
+            float2 lean = float2(-dir.y, dir.x) * (t - 0.5) * (0.05 * k + 0.22 * pow(k, 6.0));
+            c += grab(center + (dir + lean) * (d * near - b * mix(0.955, 1.05, t)) * r) * w;
             sum += w;
         }
         c /= sum;
+        c = mix(c, float3(dot(c, float3(0.3, 0.59, 0.11))), 0.7 * smoothstep(0.80, 0.98, d));
         float z = sqrt(max(0.0, 1.0 - d * d));
         float3 n = float3(dir * d, z);
 
-        // the body of the glass, kept away from text
+        // the body: clear, and only as milky as the words on it need
         float lum = dot(c, float3(0.3, 0.59, 0.11));
         float clear = mix(smoothstep(0.35, 0.85, lum), 1.0 - smoothstep(0.2, 0.6, lum), dark);
-        c = mix(c, mix(float3(1.0, 0.985, 0.98), float3(0.155, 0.14, 0.165), dark), haze * (0.30 + 0.70 * smoothstep(0.1, 1.0, d)) * clear);
+        c = mix(c, mix(float3(1.0, 0.985, 0.98), float3(0.155, 0.14, 0.165), dark), haze * (0.16 + 0.34 * smoothstep(0.4, 1.0, d)) * clear);
+        // thick glass takes light away where it is seen from the side
+        c *= 1.0 - mix(0.20, 0.30, dark) * pow(smoothstep(0.62, 0.97, d), 2.0);
 
         // the light
         float2 e = p - (center + lightAt);
@@ -84,18 +118,40 @@ half4 main(float2 p) {
         float x = (ed - lightRadius) / max(w, 0.5);
         float3 lc = mix(mix(soft, mid, smoothstep(-1.5, -0.15, x)), hot, smoothstep(-0.25, 0.85, x));
         float la = smoothstep(-2.6, -0.25, x) * (1.0 - smoothstep(0.45, 1.15, x)) * mix(ends, ends * smoothstep(0.0, 0.55, sn), lightTaper) * glow;
-        c = mix(c, lc, clamp(la, 0.0, 1.0) * mix(0.96, 1.0, dark));
+        float body = mix(1.0, smoothstep(-1.9, 0.0, x), 0.75 * dark);
+        c = mix(c + (1.0 - c) * lc * clamp(la, 0.0, 1.0) * (1.0 - body), lc, clamp(la, 0.0, 1.0) * body * mix(0.96, 1.0, dark));
         c += lc * la * la * 0.18 * dark;
+        // it runs on in the edge of the glass
+        c += mid * ends * glow * (1.0 - lightTaper) * smoothstep(0.93, 0.995, d) * 0.45;
 
-        // rim and highlight, lit from the upper left
-        float rim = smoothstep(0.80, 1.0, d);
-        float lt = dot(dir, normalize(float2(-0.55, -0.83)));
-        float big = smoothstep(400.0, 850.0, r);
-        c += mix(0.16, 0.15, dark) * pow(rim, 2.0) * smoothstep(-0.35, 1.0, lt) * (1.0 - big * 0.35);
-        float edge = smoothstep(1.0 - mix(0.055, 0.02, big), 1.0 - aa, d);
-        c += mix(0.22, 0.34, dark) * edge * edge * (0.30 + 0.70 * abs(lt));
-        c -= mix(0.10, 0.05, dark) * pow(rim, 2.2) * smoothstep(0.1, 1.0, -lt) * (1.0 - la);
-        c += mix(0.30, 0.34, dark) * pow(max(0.0, dot(n, normalize(float3(-0.50, -0.68, 0.54)))), mix(60.0, 520.0, big)) * (1.0 - big * 0.75);
+        // the room on the glass: what it mirrors, more of it towards the edge
+        float3 ray = float3(2.0 * z * n.xy, 2.0 * z * z - 1.0);
+        // The window stays where it is in the room, up on the left, so its picture slides over the glass when the glass moves.
+        // For the wide glass at the bottom it hangs further to the side, clear of the words there.
+        float span = max(size.x, size.y);
+        float3 at = normalize(float3(size * 0.5 - float2(0.58 + 0.28 * big, 0.60) * span - center, mix(0.12, -0.35, big) * span));
+        float2 side = normalize(at.xy);
+        float to = dot(dir, side);
+        // On a wide glass the light keeps its width, so it stays above the words.
+        float wide = min(1.0, 330.0 * dp / r);
+        float edge = 1.0 - mix(0.052, 0.030 * wide, big);
+        float shine = crescent(d, to, 0.34, edge, mix(0.185, 0.088 * wide, big), aa) * mix(1.0, 0.80, dark);
+        shine += crescent(d, -to, 0.55, edge, mix(0.10, 0.05 * wide, big), aa) * mix(0.70, 0.45, dark);
+        shine += window(ray, at, float2(0.20, 0.34), 0.022) * mix(0.75, 0.62, dark) * mix(1.0, 0.30, big);
+        // The far wall mirrors the window too: small, and the other way round.
+        float2 m = -n.xy * 1.15;
+        float mz = sqrt(max(0.0, 1.0 - dot(m, m)));
+        shine += window(float3(2.0 * mz * m, 2.0 * mz * mz - 1.0), at, float2(0.20, 0.34), 0.05) * 0.17 * step(dot(m, m), 0.98) * (1.0 - big);
+        shine += smoothstep(0.35, 1.0, -ray.y) * mix(0.08, 0.045, dark);
+        c += (1.0 - c) * clamp(shine, 0.0, 1.0);
+
+        // the two walls of the glass, as thin lines that catch the light from both sides
+        float both = 0.22 + 0.78 * abs(to);
+        float wall = 1.0 - smoothstep(0.0, 1.1 * dp / r, abs(d - (1.0 - 0.6 * dp / r)));
+        c *= 1.0 - (1.0 - dark) * 0.20 * smoothstep(1.0 - 4.5 * dp / r, 1.0, d) * (1.0 - abs(to));
+        c += (1.0 - c) * wall * both * mix(0.85, 0.70, dark) + (1.0 - c) * (1.0 - smoothstep(0.0, 2.4 * dp / r, abs(d - (1.0 - dp / r)))) * pow(max(0.0, to), 24.0) * 0.55;
+        // the light that went through gathers on the far side
+        c += (1.0 - c) * mix(float3(1.0), mid, 0.5 * glow) * pow(smoothstep(0.40, 0.93, d), 2.0) * (1.0 - smoothstep(0.93, 1.0, d)) * pow(smoothstep(0.15, 1.0, -to), 2.0) * mix(0.50, 0.15, dark);
         c = mix(outer, c, inside);
     }
     c = mix(under, c, alpha);

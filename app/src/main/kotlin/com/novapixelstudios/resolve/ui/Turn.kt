@@ -246,7 +246,7 @@ private fun DrawScope.wheel(ticks: Ticks, names: Map<LocalDate, TextLayoutResult
         val edge = soft(0f, 46f, min(x, room.width - x) + if (room.width * px >= size.width - 1) 60f else 0f)
         val drop = big * (1 - c)
         val inside = 1 - soft(r * .62f, r * .98f, hypot(big * s, drop))
-        val alpha = edge * (1 - .84f * inside)
+        val alpha = edge * (1 - .97f * inside)
         if (alpha < .02f) continue
         val outer = big + 28 - tick.inner
         val inner = outer - tick.long

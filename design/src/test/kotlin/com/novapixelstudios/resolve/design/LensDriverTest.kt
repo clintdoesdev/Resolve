@@ -48,7 +48,12 @@ class LensDriverTest {
         assertEquals(Pull.FELL_BACK, pull(lifted = false))
         pass(2f)
         assertTrue(glass.pulled == 0f)
+        assertEquals(0f, glass.gone, "the page stays while nothing was let go")
         assertEquals(Pull.LET_GO, pull(lifted = true))
+        pass(.5f)
+        assertEquals(1f, glass.gone)
+        glass.pullDone()
+        assertEquals(0f, glass.gone + glass.pulled)
     }
 
     /** A loop that never sleeps draws sixty pictures a second for nothing, and empties a battery. */

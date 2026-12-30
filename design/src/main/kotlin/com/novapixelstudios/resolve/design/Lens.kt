@@ -4,6 +4,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -30,6 +31,9 @@ enum class Part {
 
     /** How milky the body is: 0.2 to read through, 0.5 at rest. */
     HAZE,
+
+    /** How much it bends: 1 is a ball of glass, 0 leaves the words in it easy to read. */
+    BEND,
 
     /** The light inside: where its ring is from the centre of the lens, how big, how wide. */
     LIGHT_X, LIGHT_Y, LIGHT_RADIUS, LIGHT_WIDTH,
@@ -70,6 +74,7 @@ class Lens {
     val soft = light.soft.copyOf()
     private val parts = FloatArray(Part.entries.size).also {
         it[Part.HAZE.ordinal] = .42f
+        it[Part.BEND.ordinal] = 1f
         it[Part.FROM.ordinal] = TOP
     }
     private var frame by mutableIntStateOf(0)
@@ -110,22 +115,28 @@ class Lens {
 }
 
 /** The glass that bends needs a shader over the whole screen, and Android has those since version 13. */
-val canBend: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+val canBend: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !asOldPhone
+
+/** For pictures of what a phone below Android 13 shows. */
+@VisibleForTesting
+var asOldPhone = false
 
 /**
- * A screen with the glass over it. It bends whatever [content] draws. Before Android 13, and with [plain], the glass is
- * drawn without the bend.
+ * A screen with the glass over it. It bends whatever [content] draws. Before Android 13 the content is drawn once more
+ * inside the glass, larger, and with [plain] the glass is only drawn on top of it.
  */
 @Composable
 fun LensBox(lens: Lens, modifier: Modifier = Modifier, plain: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val dark = LocalLook.current.dark
-    val glass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !plain) {
+    val glass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canBend && !plain) {
         Modifier.glass(lens, dark)
     } else {
         Modifier.drawWithContent {
             drawContent()
             lens.watch()
-            if (lens.visible) drawFlatLens(lens, dark)
+            if (!lens.visible) return@drawWithContent
+            if (!plain) seeThrough(lens)
+            drawFlatLens(lens, dark)
         }
     }
     Box(modifier.then(glass), content = content)
@@ -149,6 +160,7 @@ private fun Modifier.glass(lens: Lens, dark: Boolean): Modifier {
         val pull = if (speed > 1f) min(.16f, speed / 9000f) / speed else 0f
         with(shader) {
             setFloatUniform("size", size.width, size.height)
+            setFloatUniform("dp", px)
             setFloatUniform("center", lens.x * px, lens.y * px)
             setFloatUniform("radius", lens.r * px)
             setFloatUniform("alpha", lens[Part.ALPHA].coerceIn(0f, 1f))
@@ -156,6 +168,7 @@ private fun Modifier.glass(lens: Lens, dark: Boolean): Modifier {
             setFloatUniform("time", lens.time)
             setFloatUniform("wobble", lens.wobble)
             setFloatUniform("haze", lens[Part.HAZE])
+            setFloatUniform("bend", lens[Part.BEND])
             setFloatUniform("dark", if (dark) 1f else 0f)
             setFloatUniform("lightAt", lens[Part.LIGHT_X] * px, lens[Part.LIGHT_Y] * px)
             setFloatUniform("lightRadius", lens[Part.LIGHT_RADIUS] * px)

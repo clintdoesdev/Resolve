@@ -70,6 +70,10 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     /** How far the glass is pulled up. 0 at rest, 0.42 is enough to let go. */
     var pulled by mutableFloatStateOf(0f); private set
 
+    /** Once it is let go: how far the page under it is on its way out, from 0 to 1. */
+    var gone by mutableFloatStateOf(0f); private set
+    private var leaving = false
+
     private val sx = Spring(195f)
     private val sy = Spring(1200f)
     private val sr = Spring(328f)
@@ -103,7 +107,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
 
     private fun wake() { wake.trySend(Unit) }
     internal val busy: Boolean
-        get() = held || ring != null || changing || soft.isNotEmpty() || marbles.any ||
+        get() = held || leaving || ring != null || changing || soft.isNotEmpty() || marbles.any ||
             (lens.visible && (!sx.still || !sy.still || !sr.still || lens.wobble > .0008f || beat))
 
     suspend fun run() {
@@ -149,6 +153,10 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
             if (it.t >= 1f) ring = null
         }
         if (changing) changing = !lens.blend(min(1f, dt * 9))
+        if (leaving) {
+            gone = if (calm) 1f else min(1f, gone + dt / LEAVE)
+            leaving = gone < 1f
+        }
         if (band) lens.bandInside(bandWidth)
         if (beat && !held) {
             beatTime += dt
@@ -220,6 +228,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         beat = false
         ring = null
         bandWidth = 1f
+        if (lens[Part.BEND] < 1f) ease(Part.BEND, 1f, 5f)
     }
 
     // ---- the places it rests
@@ -276,9 +285,11 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
             set(Part.GLOW, 0f)
             set(Part.HAZE, .4f)
         }
+        // After a long pull the light is a band already. It only has to close, and nothing flickers.
+        val closes = lens[Part.ALPHA] > .5f && lens[Part.TAPER] < .35f && lens[Part.GLOW] > .5f
         band = true
         set(Part.TAPER, 0f)
-        set(Part.ARC, 0f)
+        if (!closes) set(Part.ARC, 0f)
         go(width / 2, y, r)
         ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .42f, 6f); ease(Part.AURA, 1f, 6f)
         ease(Part.GLOW, 1f, 3.2f); ease(Part.ARC, left, 3.2f)
@@ -343,15 +354,26 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     }
 
     /** Rises from below with an empty ring. The caller closes it with [closeRing]. */
-    fun riseTo(y: Float, r: Float, light: Light) {
+    fun riseTo(y: Float, r: Float, light: Light, x: Float = width / 2) {
         clear()
         light(light)
         feel(90f, 14f)
-        if (lens[Part.ALPHA] < .1f) jump(width / 2, height + 160, 60f)
+        if (lens[Part.ALPHA] < .1f) jump(x, height + 160, 60f)
         band = true
         set(Part.TAPER, 0f); set(Part.ARC, 0f); set(Part.GLOW, 0f)
-        go(width / 2, y, r)
+        go(x, y, r)
         ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .4f); ease(Part.AURA, .9f); ease(Part.GLOW, .8f, 2.4f)
+    }
+
+    /** After a pull: it flies on to [y] and its light goes out on the way. The caller closes a new ring with [closeRing]. */
+    fun swallow(y: Float, r: Float) {
+        if (lens[Part.ALPHA] < .1f) return riseTo(y, r, accent)
+        clear()
+        feel(110f, 15f)
+        band = true
+        set(Part.TAPER, 0f)
+        go(width / 2, y, r)
+        ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .4f); ease(Part.AURA, .9f); ease(Part.GLOW, 0f, 18f)
     }
 
     /** A flash when something lands. */
@@ -368,12 +390,14 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         feel(95f, 15f)
         go(width / 2, y, r)
         ease(Part.ALPHA, 1f, 9f); ease(Part.HAZE, .30f, 5f); ease(Part.GLOW, 0f, 5f); ease(Part.AURA, 0f, 5f)
+        ease(Part.BEND, 0f, 9f)
     }
 
     fun settle(x: Float, y: Float, r: Float) {
         feel(120f, 16f)
         go(x, y, r)
         ease(Part.HAZE, .5f)
+        ease(Part.BEND, 1f)
     }
 
     /** Shrinks into something on the next page, then goes. */
@@ -445,6 +469,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         sy.speed = clamp(vy, -2200f, 2200f)
         if (lifted && (p > ENOUGH || (vy < -FLICK && p > .12f))) {
             beat = false
+            leaving = true
             return Pull.LET_GO
         }
         fallBack()
@@ -465,16 +490,25 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         held = false
         beat = false
         pulled = 1f
+        leaving = true
         wake()
     }
 
-    fun pullDone() { pulled = 0f }
+    /** What the pull was for has happened, and there is a new page under the glass. */
+    fun pullDone() {
+        pulled = 0f
+        gone = 0f
+        leaving = false
+    }
 
     companion object {
         /** The middle of the crescent, a little below the right. */
         const val LIT = .62f
         const val ENOUGH = .42f
         const val FLICK = 550f
+
+        /** How long the page stays after the glass was let go, in seconds. The glass flies over it and shows it, larger and bent. */
+        const val LEAVE = .42f
 
         /** What [Lens.bandInside] sets in every frame. */
         private val BAND = listOf(Part.LIGHT_X, Part.LIGHT_Y, Part.LIGHT_RADIUS, Part.LIGHT_WIDTH, Part.FROM, Part.TAPER)

@@ -46,7 +46,7 @@ fun DrawScope.glassBall(x: Float, y: Float, r: Float, light: Light, arc: Float, 
     lens[Part.AURA] = aura
     lens[Part.ARC] = arc
     lens.bandInside(1.1f)
-    if (lens.visible) drawFlatLens(lens, dark)
+    if (lens.visible) drawFlatLens(lens, dark, room = Offset(-.62f, -.78f) * (r * density * 6))
 }
 
 /** The glass as a picture, for the home screen. [side] is in pixels. */

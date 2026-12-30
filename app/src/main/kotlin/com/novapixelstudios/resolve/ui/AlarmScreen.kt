@@ -84,6 +84,8 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     var item by remember(ring.itemId) { mutableStateOf(saved.plan.items.firstOrNull { it.id == ring.itemId }) }
     val line = saved.lines[ring.itemId]
     var started by remember(ring.itemId) { mutableStateOf(false) }
+    // The glass flies over this page and shows it on its way. Then it has become the timer.
+    var landed by remember(ring.itemId) { mutableStateOf(false) }
     var done by remember(ring.itemId) { mutableStateOf(false) }
     val ringing by alarms.ringing.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf(graph.now.local()) }
@@ -113,8 +115,8 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
         started = true
         graph.haptics.play(Feeling.TICK)
         glass.timer(glass.height * .455f, 1f)
-        glass.pullDone()
         scope.launch { alarms.start(id)?.let { item = it } }
+        scope.launch { if (!calm) delay((LensDriver.LEAVE * 1000).toLong()); glass.pullDone(); landed = true }
     }
     fun finish(id: Long) {
         if (done) return
@@ -137,27 +139,29 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
             glass.resize(maxWidth.value, maxHeight.value, bottomInset().value)
             LensBox(glass.lens, Modifier.fillMaxSize(), plain = settings.plainGlass == true) {
                 Backdrop(if (started) Mood.FOCUS else Mood.ALARM)
-                Box(Modifier.fillMaxSize().pullFade(glass)) {
-                    if (started) FocusBody(
+                if (!landed) Box(Modifier.fillMaxSize().pullFade(glass)) {
+                    val silence = { graph.haptics.play(Feeling.TICK); alarms.silence() }
+                    val answer: () -> Unit = { if (!started) ring.itemId?.let { onOpen(Route.Answer(item = it)) } }
+                    val room = Modifier.makeRoom(glass)
+                    if (stop == Stop.SWIPE) Calling(ring, item, line, now, ringing, room, silence, answer)
+                    else LockedAlarm(
+                        "${Say.time(now.toLocalTime())}, ${lateSaid(item, now).lowercase()}", item?.title.orEmpty(), stop, settings.stopCode, open, graph.haptics, onOpen = ::unlock,
+                        end = { if (ringing != null) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = silence) },
+                        below = { Answers(room, answer) },
+                    )
+                }
+                Box(Modifier.fillMaxSize().arrive(landed, long = 500)) {
+                    if (landed) FocusBody(
                         item, line, onBack = null,
                         onMove = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } },
                         onPause = { graph.haptics.play(Feeling.TICK); item?.let { i -> glass.pause(!i.paused); scope.launch { alarms.pause(i.id, !i.paused) } } },
                         onMore = { graph.haptics.play(Feeling.TICK); item?.let { i -> scope.launch { alarms.more(i.id) } } },
                         onNext = { graph.haptics.play(Feeling.PASS); item?.let { i -> scope.launch { alarms.nextPart(i.id) } } },
                         onDone = { item?.let { finish(it.id) } },
-                    ) else {
-                        val silence = { graph.haptics.play(Feeling.TICK); alarms.silence() }
-                        val answer: () -> Unit = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } }
-                        if (stop == Stop.SWIPE) Calling(ring, item, line, now, ringing, silence, answer)
-                        else LockedAlarm(
-                            "${Say.time(now.toLocalTime())}, ${lateSaid(item, now).lowercase()}", item?.title.orEmpty(), stop, settings.stopCode, open, graph.haptics, onOpen = ::unlock,
-                            end = { if (ringing != null) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = silence) },
-                            below = { Answers(answer) },
-                        )
-                    }
+                    )
                 }
             }
-            if (started) FocusClock(item, glass, done, haptics = graph.haptics)
+            if (started) FocusClock(item, glass, done, Modifier.arrive(landed, long = 500), graph.haptics)
             else Dome(
                 if (shut) "Still locked" else when (ring.stage) { Stage.WAKE -> "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
                 glass, graph.haptics, strong = true, enabled = !shut,
@@ -177,13 +181,13 @@ private fun lateSaid(item: Item?, now: LocalDateTime): String = if (item == null
 
 /** A move or a drop is an answer too, however the alarm is locked. */
 @Composable
-private fun Answers(onAnswer: () -> Unit) {
-    SoftPill("Move", icon = Icons.ArrowRight, onClick = onAnswer)
-    SoftPill("Drop", icon = Icons.Close, onClick = onAnswer)
+private fun Answers(modifier: Modifier, onAnswer: () -> Unit) {
+    SoftPill("Move", modifier, icon = Icons.ArrowRight, onClick = onAnswer)
+    SoftPill("Drop", modifier, icon = Icons.Close, onClick = onAnswer)
 }
 
 @Composable
-private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, ringing: Ringing?, onSilence: () -> Unit, onAnswer: () -> Unit) {
+private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, ringing: Ringing?, room: Modifier, onSilence: () -> Unit, onAnswer: () -> Unit) {
     val look = LocalLook.current
     val tag = when {
         ring.stage == Stage.WAKE -> "Good morning"
@@ -208,7 +212,7 @@ private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, 
             Txt(title, type(33, 550, 1.1f, -.025f), Modifier.padding(top = 22.dp).widthIn(max = 320.dp).semantics { heading() }, align = TextAlign.Center, lines = 3)
             Small(sub, Modifier.padding(top = 12.dp).widthIn(max = 290.dp), size = 16, align = TextAlign.Center, lines = 2)
         }
-        if (item != null) Row(Modifier.align(Alignment.BottomCenter).offset(y = -(222.dp + bottomInset())), Arrangement.spacedBy(10.dp)) { Answers(onAnswer) }
+        if (item != null) Row(Modifier.align(Alignment.BottomCenter).offset(y = -(222.dp + bottomInset())), Arrangement.spacedBy(10.dp)) { Answers(room, onAnswer) }
         Box(Modifier.height(1.dp))
     }
 }

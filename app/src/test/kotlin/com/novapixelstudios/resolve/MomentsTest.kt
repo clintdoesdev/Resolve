@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -24,6 +25,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
+import com.novapixelstudios.resolve.design.asOldPhone
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.Stop
@@ -52,7 +54,10 @@ class MomentsTest {
     private val folder = System.getenv("SHOTS")
     private val theme = Theme.valueOf((System.getenv("THEMES") ?: "DARK").substringBefore(","))
 
-    @Before fun wanted() = assumeTrue(folder != null)
+    @Before fun wanted() {
+        assumeTrue(folder != null)
+        asOldPhone = System.getenv("OLD") != null
+    }
 
     /** Lets time go by in small steps. Some of these moments never come to rest, so nothing here waits for that. */
     private fun pass(ms: Long) {
@@ -68,6 +73,8 @@ class MomentsTest {
 
     /** The page, and a sheet over it when one is open: that is a window of its own, over a page that Android dims. */
     private fun keep(name: String) {
+        // A page that has just begun to fade is missing in the first picture, and there in the second.
+        rule.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().recycle()
         val page = rule.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap()
         val picture = createBitmap(page.width, page.height)
         Canvas(picture).apply {
@@ -76,6 +83,28 @@ class MomentsTest {
         }
         val file = File(folder, "${theme.name.lowercase()}/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        page.recycle()
+        picture.recycle()
+    }
+
+    private var rolled = 0
+
+    /** A film: a picture every [step] ms, with the time as its name. The memory of a picture is not on the heap, so nothing frees it by itself. */
+    private fun roll(film: String, ms: Int, step: Int = 40) = repeat(ms / step) {
+        rule.mainClock.advanceTimeBy(step.toLong()); Thread.sleep(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step.toLong()))
+        keep("$film/%05d".format(rolled))
+        rolled += step
+        if (rolled / step % 6 == 0) System.gc()
+    }
+
+    /** A finger starts slowly, moves fast in the middle and slows down again. Then the glass flies on. */
+    private fun swipe(film: String, dome: SemanticsNodeInteraction, far: Float) {
+        dome.performTouchInput { down(center) }
+        val e = { t: Float -> t * t * (3 - 2 * t) }
+        for (i in 1..44) { dome.performTouchInput { moveBy(Offset(0f, -far * density * (e(i / 44f) - e((i - 1) / 44f))), delayMillis = 20) }; roll(film, 20, 20) }
+        roll(film, 160)
+        dome.performTouchInput { up() }
+        roll(film, 800, 20)
     }
 
     private fun tap(text: String) = rule.onAllNodes(hasText(text)).onLast().performClick()
@@ -118,23 +147,31 @@ class MomentsTest {
         }
     }
 
-    /** Pictures 40 ms apart, for the moving picture in the README. Only runs when FILM is set as well, because it takes minutes. */
+    /** Many pictures, for the moving picture in the README. Only runs when FILM is set as well, because it takes minutes. */
     @Test fun film() {
         assumeTrue(System.getenv("FILM") != null)
         runBlocking { Seed.fill(app, signed = false) }
         app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
-        var n = 0
-        fun roll(ms: Int) = repeat(ms / 40) { rule.mainClock.advanceTimeBy(40); Thread.sleep(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40)); keep("film/%03d".format(n++)) }
         ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Sign(Seed.today.route))).use {
             opened(); pass(1500)
-            roll(600)
-            val dome = rule.onNode(hasContentDescription("Swipe up to sign"))
-            dome.performTouchInput { down(center) }
-            // A finger starts slowly, moves fast in the middle and slows down again.
-            for (i in 1..22) { dome.performTouchInput { val e = { t: Float -> t * t * (3 - 2 * t) }; moveBy(Offset(0f, -250f * density * (e(i / 22f) - e((i - 1) / 22f))), delayMillis = 40) }; roll(40) }
-            roll(160)
-            dome.performTouchInput { up() }
-            roll(4400)
+            roll("film-sign", 600)
+            swipe("film-sign", rule.onNode(hasContentDescription("Swipe up to sign")), 250f)
+            roll("film-sign", 3600)
+        }
+    }
+
+    /** The same for the alarm. */
+    @Test fun filmAlarm() {
+        assumeTrue(System.getenv("FILM") != null)
+        runBlocking { Seed.fill(app, signed = false); app.now.time = Seed.today.atTime(6, 0); Seed.sign(app) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
+        val id = runBlocking { Seed.id(app, "Write case study 3") }
+        app.now.time = Seed.today.atTime(9, 6)
+        ActivityScenario.launch<AlarmActivity>(AppDoors(app).alarm(Ring(id, Stage.FULL_ALARM, app.now.time))).use {
+            pass(1300)
+            roll("film-alarm", 1000)
+            swipe("film-alarm", rule.onNode(hasContentDescription("Swipe up to start")), 250f)
+            roll("film-alarm", 1000)
         }
     }
 

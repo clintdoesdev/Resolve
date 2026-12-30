@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/pictures/banner.webp" alt="Five screens of RESOLVE in the dark theme: the year, signing the day, today, the timer and the full alarm" width="100%"></p>
+<p align="center"><img src="docs/pictures/banner.webp" alt="Five screens of RESOLVE in the dark theme: the year, a day being signed, today, the timer and the full alarm" width="100%"></p>
 
 # RESOLVE
 
@@ -46,6 +46,8 @@ Each of the four quarters has its own light, and the app changes into it by itse
 ## The end of a year
 
 On the last evening RESOLVE looks back: the days you closed, the longest run, where the hours went, and what never stopped moving. You can write a letter that stays sealed until next December. After midnight you pull the sun up, choose three goals at most, and sign the new year.
+
+<img src="docs/pictures/turn.webp" alt="Five more screens: 34 days in a row, a week as a circle of seven rings, the first light of a new year, the year in review, and a new quarter in its own light" width="100%">
 
 ## The alarm
 
@@ -98,7 +100,7 @@ Kotlin and Jetpack Compose, in five modules.
 
 A few choices that shaped it:
 
-- **The glass is one shader.** [`lens.agsl`](design/src/main/res/raw/lens.agsl) bends the whole screen from Android 13 up. Older phones get the same glass without the bend, and so does any phone that can not keep up with it.
+- **The glass is one shader.** [`lens.agsl`](design/src/main/res/raw/lens.agsl) works on the whole screen from Android 13 up. It makes what is behind the ball larger, turns it over at the edge, splits the colours a little, and mirrors a window that stays in its place while the ball moves. Older phones get a glass that is painted without a shader, and so does any phone that can not keep up.
 - **No internet permission, and a test that keeps it that way.** That is also why the widgets are plain system widgets: the usual library brings a network permission along.
 - **It asks when you ask.** The camera and the microphone are for the tougher stops and your own voice, and Android only asks for them when you use those. Steps are counted from how the phone moves, which needs no permission at all.
 - **The pictures above are not mock-ups.** The tests draw every page of the real app, so a change to a page shows up as a change to a picture: `SHOTS=pictures ./gradlew :app:testDebugUnitTest`.

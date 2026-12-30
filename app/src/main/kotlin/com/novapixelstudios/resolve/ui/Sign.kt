@@ -131,8 +131,7 @@ fun Shell.sign(draft: DraftModel) {
         try {
             sound.play(Sound.SIGN)
             val y = glass.height * .43f
-            glass.riseTo(y, 104f, glass.accent)
-            glass.feel(110f, 15f)
+            glass.swallow(y, 104f)
             glass.marbles.gather(glass, draft.picked.size.coerceIn(3, 8), y)
             delay(240)
             glass.ease(Part.GLOW, 1f, 8f)
@@ -144,8 +143,10 @@ fun Shell.sign(draft: DraftModel) {
             haptics.play(com.novapixelstudios.resolve.design.Feeling.SIGN)
             delay(760)
             drafts.remove(draft.date)
+            swept = nav.top
             nav.start(Route.Today)
             copyMusts(draft.musts)
+            later { delay(700); swept = null }
         } finally {
             glass.pullDone()
             glass.marbles.clear()

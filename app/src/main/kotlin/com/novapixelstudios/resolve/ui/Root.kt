@@ -160,18 +160,26 @@ private fun moodOf(page: Route): Mood = when (page) {
     else -> if (page.night) Mood.NIGHT else Mood.BASE
 }
 
-/** While the glass is pulled up, the page under it loses focus. */
+/**
+ * While the glass is pulled up, the page under it steps back a little and shows through it. Once it is let go, it flies over
+ * the page, and the page goes out of focus behind it.
+ */
 fun Modifier.pullFade(glass: LensDriver): Modifier = graphicsLayer {
     val q = (glass.pulled * 1.7f).coerceIn(0f, 1f)
-    alpha = 1 - q
-    translationY = -14.dp.toPx() * q
-    val blur = 10.dp.toPx() * q
+    val gone = glass.gone * glass.gone
+    alpha = (1 - .30f * q) * (1 - gone)
+    translationY = -10.dp.toPx() * q
+    val blur = 10.dp.toPx() * gone * gone
     renderEffect = if (blur > .5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(blur, blur, TileMode.Decal) else null
 }
 
+/** Buttons on the way of the glass make room for it. */
+fun Modifier.makeRoom(glass: LensDriver): Modifier = graphicsLayer { alpha = 1 - (glass.pulled * 2.6f).coerceIn(0f, 1f) }
+
 /** The old page loses focus, the new one finds it. A page on its way out no longer takes a touch. */
 @Composable
-private fun InFocus(content: @Composable () -> Unit) {
+private fun InFocus(page: Route, content: @Composable () -> Unit) {
+    val shell = LocalShell.current
     val turn = LocalNavAnimatedContentScope.current.transition
     val calm = LocalCalm.current
     val focus = turn.animateFloat({
@@ -185,7 +193,8 @@ private fun InFocus(content: @Composable () -> Unit) {
     val coming = turn.targetState == EnterExitState.Visible
     Box(
         Modifier.fillMaxSize().graphicsLayer {
-            alpha = sharp
+            // The glass took it away already, so it does not come back to leave.
+            alpha = if (!coming && shell.swept == page) 0f else sharp
             val soft = 1 - sharp
             val blur = soft * (if (coming) 12.dp else 9.dp).toPx()
             renderEffect = if (blur > .5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(blur, blur, TileMode.Decal) else null
@@ -204,7 +213,7 @@ private fun Pages(shell: Shell) {
         transitionSpec = { still },
         popTransitionSpec = { still },
         predictivePopTransitionSpec = { still },
-        entryProvider = { page -> NavEntry(page) { InFocus { PageOf(it) } } },
+        entryProvider = { page -> NavEntry(page) { InFocus(it) { PageOf(it) } } },
     )
     BackHandler(enabled = nav.stack.size == 1 && nav.top != Route.Today && nav.top != Route.Welcome) { nav.back() }
 }

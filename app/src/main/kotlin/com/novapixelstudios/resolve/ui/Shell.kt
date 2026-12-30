@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novapixelstudios.resolve.Graph
 import com.novapixelstudios.resolve.Nav
+import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.data.Aim
 import com.novapixelstudios.resolve.data.Settings
 import com.novapixelstudios.resolve.data.Store
@@ -66,6 +67,9 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
 
     /** The picks for a day that is not signed yet, shared by the two pages that change them. */
     internal val drafts = mutableStateMapOf<LocalDate, DraftModel>()
+
+    /** The page the glass took away. The next one is there already, so this one does not show itself again to leave. */
+    internal var swept: Route? by mutableStateOf(null)
 
     /** True while the signing plays out, so nothing else moves the glass. */
     var signing: Boolean by mutableStateOf(false)
