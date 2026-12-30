@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { !ready && SystemClock.uptimeMillis() < latest }
         super.onCreate(savedInstanceState)
         bars(dark = true)
+        keepDrawing()
         if (savedInstanceState == null) asked = AppDoors.routeOf(intent)
         setContent {
             val settings by graph.settings.flow.collectAsState()

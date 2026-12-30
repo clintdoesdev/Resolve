@@ -211,6 +211,7 @@ class Phone:
         if count and half and what:
             print(f"   {what}: {count[1]} pictures, {half[1]} ms each")
         sh(f"dumpsys gfxinfo {APP} reset")
+        return int(count[1]) if count else 0
 
     def restless(self):
         """Says what keeps moving on this page. Android shows nothing of a page that never rests, and this helps to find out why."""
@@ -220,6 +221,28 @@ class Phone:
         events = re.findall(r"EventType: (\w+).*?PackageName: ([\w.]+).*?ClassName: ([\w.$]+)", said)
         for event, times in collections.Counter(events).most_common(5):
             print("  ", times, "x", *event)
+
+    def freeze(self):
+        """
+        Android 10 gives up on a window that waited half a second for room to draw, and it stays frozen. Many pictures of the
+        screen at once keep a slow emulator that busy. The app has to notice it, and come back by itself.
+        """
+        def gave_up():
+            return sh("logcat -d -b main -s OpenGLRenderer:W").count("reserveNext failed, error = -2147483648")
+        before = gave_up()
+        for _ in range(8):
+            for one in [subprocess.Popen(["adb", "shell", "screencap > /dev/null"], stdout=subprocess.DEVNULL) for _ in range(6)]:
+                one.wait(timeout=90)
+            if gave_up() > before:
+                break
+        else:
+            return print("   Android did not give up on this window, however busy it was")
+        time.sleep(5)
+        self.drawn(None)
+        time.sleep(5)
+        print(f"   Android gave up on this window, and the app asked for a new surface {sh('logcat -d -b main -s RESOLVE:W').count('new surface')} x")
+        if not self.drawn("five seconds after that"):
+            raise Failed("Android gave up on the window, and nothing on it moves any more")
 
     def pull(self, label, picture=None, after=0.8):
         """Pulls the glass up from the bottom, and again when a slow phone missed it."""
@@ -247,9 +270,20 @@ class Phone:
                 there = max(starts, key=len, default="")
                 if there == words:
                     return
+            if not seen and self.sdk == 28:
+                # To Android 9, a cursor that blinks is a page that changes, so it shows nothing of it. What follows tells enough.
+                return
             if not seen:
                 raise Failed(f"“{words}” was typed, but something on the page never rests, so nothing can be seen of it")
         raise Failed(f"Only “{there}” arrived of “{words}”")
+
+    def add(self):
+        """Adds what was typed. Android 9 shows nothing of a page with a cursor, so there the button is found in the picture."""
+        if self.sdk != 28:
+            return self.tap("Add to today")
+        self.put_keyboard_away()
+        self.tap_at(self.w / 2, self.white_button() or self.h * .9)
+        time.sleep(0.8)
 
     def key(self, code):
         sh(f"input keyevent {code}")
@@ -431,6 +465,8 @@ def check(phone, apk, restart, pages):
     phone.pull("Swipe up to start", "the-name-through-the-lens")
     time.sleep(5)
     phone.shot("tasks-float-out")
+    if phone.emulator and phone.sdk == 29:
+        phone.freeze()
     # The marbles never rest, so Android finds nothing here. The one white button is found in the picture, and where the phone
     # can not take one, by its place above the bar at the bottom.
     inset = 48 * phone.dp if "threebutton" in sh("cmd overlay list | grep '\\[x\\].*navbar'") else 24 * phone.dp
@@ -502,7 +538,7 @@ def check(phone, apk, restart, pages):
         due = (phone.clock() + dt.timedelta(minutes=5 if pages else 7)).replace(second=0)
         phone.type(f"Stretch today {due:%H:%M} 10 min must")
         phone.shot("a-must")
-        phone.tap("Add to today")
+        phone.add()
         phone.see("Stretch")
         if not pages:
             # Nothing rings on a day that is not signed.
@@ -523,6 +559,8 @@ def check(phone, apk, restart, pages):
                 raise Failed("The alarms were not set again after a restart")
             time.sleep(2)
         print(f"   the alarms are set again, {time.time() - up:.0f} s after the phone was up")
+        # An emulator forgets its time zone in a restart. The app sets its alarms once more when that changes.
+        phone.late_morning()
         while phone.clock() < due + dt.timedelta(seconds=8):
             time.sleep(1)
         if "Stretch" not in sh("dumpsys notification --noredact"):

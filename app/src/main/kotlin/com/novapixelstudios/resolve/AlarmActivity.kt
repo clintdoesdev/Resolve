@@ -36,6 +36,7 @@ class AlarmActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         bars(dark = true)
+        keepDrawing()
         ring = Alarms.ringOf(intent)
         val due = ring ?: return finish()
         if (savedInstanceState == null) sound(due)
