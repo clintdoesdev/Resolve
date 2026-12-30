@@ -7,6 +7,10 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      phones:
+        description: 'Other versions than those five: [{ "name": "9", "api": "28", "ram": "2048M" }]'
+        required: false
 
 permissions:
   contents: read
@@ -66,7 +70,7 @@ jobs:
         # Plain images without Google's apps, which are too slow here. Android 17 restarts by itself without a graphics card.
         # A push checks everything on the versions that differ the most. "Run workflow" checks the alarms on all the others.
         include: >-
-          ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[
+          ${{ fromJSON(inputs.phones || github.event_name == 'workflow_dispatch' && '[
           { "name": "9", "api": "28", "ram": "2048M" },
           { "name": "10", "api": "29", "ram": "3072M" },
           { "name": "12", "api": "31", "ram": "3072M" },

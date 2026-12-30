@@ -322,7 +322,10 @@ class Phone:
         return dt.datetime.strptime(sh("date +%Y-%m-%dT%H:%M:%S").strip(), "%Y-%m-%dT%H:%M:%S")
 
     def late_morning(self):
-        """Takes an emulator to a time zone where it is late in the morning. RESOLVE makes no sound at night, and this runs at any hour."""
+        """
+        Takes an emulator to a time zone where it is late in the morning. RESOLVE makes no sound at night, and this runs at any
+        hour. A restart can bring the old time zone back, and Android 9 moves the clock by the hours of the new one.
+        """
         if not self.emulator or 8 <= self.clock().hour < 17:
             return
         # The signs of these zones are the wrong way round: Etc/GMT+9 is nine hours behind. It stays the one it was at first.
@@ -330,21 +333,22 @@ class Phone:
         sh("settings put global auto_time_zone 0")
         for way in ("alarm", "root"):
             if way == "alarm":
-                sh(f"cmd alarm set-timezone {zone}")
+                sh(f"cmd alarm set-timezone {zone}; cmd alarm set-time {time.time() * 1000:.0f}")
             else:
                 adb("root")
                 time.sleep(3)
                 adb("wait-for-device", timeout=120)
-                sh(f"setprop persist.sys.timezone {zone}")
+                sh(f"setprop persist.sys.timezone {zone}; date @{time.time():.0f}")
                 sh(f"am broadcast -a android.intent.action.TIMEZONE_CHANGED --es time-zone {zone}")
+                sh("am broadcast -a android.intent.action.TIME_SET")
             time.sleep(3)
             if 8 <= self.clock().hour < 17:
                 return
 
     def wait_until(self, moment):
         """
-        Waits for a time of the day. Some time after a restart, an emulator goes back to the time zone it began with, so that
-        is looked after as well. The app sets its alarms again each time.
+        Waits for a time of the day. After a restart the clock of an emulator can jump, so that is looked after as well. The app
+        sets its alarms again each time.
         """
         while True:
             now = self.clock()
