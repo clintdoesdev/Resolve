@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         # Plain images without Google's apps, which are too slow here. Android 17 restarts by itself without a graphics card.
-        # A push checks the versions that differ the most, and "Run workflow" all the others.
+        # A push checks everything on the versions that differ the most. "Run workflow" checks the alarms on all the others.
         include: >-
           ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[
           { "name": "9", "api": "28", "ram": "2048M" },
@@ -99,7 +99,7 @@ jobs:
           ram-size: ${{ matrix.ram }}
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back emulated -timezone ${{ env.ZONE }}
-          script: python3 tools/phone_check.py resolve-preview.apk --out pictures --size 720x1600x280
+          script: python3 tools/phone_check.py resolve-preview.apk --out pictures --size 720x1600x280 ${{ github.event_name == 'workflow_dispatch' && '--alarms' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

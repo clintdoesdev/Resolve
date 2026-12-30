@@ -5,16 +5,20 @@
 
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
 the screen off, the timer, the streak, a routine, the camera, the microphone, the full alarm over the lock screen, the same
-with battery use set to Restricted, a restart, and on an emulator the midnight between two years. It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
+with battery use set to Restricted, a restart, and on an emulator the midnight between two years. With --alarms it only does
+what decides whether it rings. It fails when something is missing or crashes. The preview app is separate from the real one,
+so nothing of yours is touched.
 
 An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock. After the restart a must has to
 call and then ring in full before anyone has unlocked the phone, and be started from there. On your own phone, set the
 screen lock to "Swipe" or "None" while it runs. The whole check takes about twenty minutes.
 """
 import argparse
+import collections
 import datetime as dt
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -60,11 +64,8 @@ class Phone:
     def __init__(self, out, size=None):
         self.out = pathlib.Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
-        if size:
-            wide, high, dots = size.split("x")
-            sh(f"wm size {wide}x{high}")
-            sh(f"wm density {dots}")
-            time.sleep(4)
+        self.size = size
+        self.fit()
         size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
         self.w, self.h = int(size[0]), int(size[1])
         self.dp = int(re.findall(r"(\d+)", sh("wm density"))[-1]) / 160
@@ -74,6 +75,14 @@ class Phone:
             # It is slow without a graphics card, and Android would ask whether to close the launcher.
             sh("settings put global hide_error_dialogs 1")
         self.count = 0
+
+    def fit(self):
+        """Makes the screen smaller, so an emulator without a graphics card can keep up. Android 11 forgets this in a restart."""
+        if self.size:
+            wide, high, dots = self.size.split("x")
+            sh(f"wm size {wide}x{high}")
+            sh(f"wm density {dots}")
+            time.sleep(4)
 
     # ---- eyes
 
@@ -104,6 +113,22 @@ class Phone:
             if x2 > x1 and y2 > y1:
                 found.append((node.get("text") or "", node.get("content-desc") or "", (x1, y1, x2, y2)))
         return found
+
+    def white_button(self):
+        """How far down the white button is, or None. A line of pixels near its left end is white from its top to its bottom."""
+        raw = adb("exec-out", "screencap", binary=True)
+        wide, high = struct.unpack("<II", raw[:8]) if len(raw) > 16 else (0, 0)
+        first = len(raw) - wide * high * 4
+        best = (0, 0)
+        if wide and first in (12, 16):
+            line = [min(raw[first + (y * wide + int(wide * .16)) * 4:][:3]) > 220 for y in range(high)]
+            top = None
+            for y, white in enumerate(line + [False]):
+                if white and top is None:
+                    top = y
+                elif not white and top is not None:
+                    best, top = max(best, (y - top, (y + top) / 2)), None
+        return best[1] * self.h / high if best[0] > 30 * self.dp else None
 
     def look(self, words, last=False):
         """Finds something by exactly these words, or else by words that hold them."""
@@ -181,6 +206,15 @@ class Phone:
             print(f"   {what}: {count[1]} pictures, {half[1]} ms each")
         sh(f"dumpsys gfxinfo {APP} reset")
 
+    def restless(self):
+        """Says what keeps moving on this page. Android shows nothing of a page that never rests, and this helps to find out why."""
+        self.drawn(None)
+        said = sh("timeout 6 uiautomator events", timeout=30)
+        self.drawn("six seconds of this page")
+        events = re.findall(r"EventType: (\w+).*?PackageName: ([\w.]+).*?ClassName: ([\w.$]+)", said)
+        for event, times in collections.Counter(events).most_common(5):
+            print("  ", times, "x", *event)
+
     def pull(self, label, picture=None, after=0.8):
         """Pulls the glass up from the bottom, and again when a slow phone missed it."""
         x = self.w // 2
@@ -198,12 +232,17 @@ class Phone:
         there = ""
         for _ in range(6):
             sh("input text '" + words[len(there):].replace(" ", "%s") + "'")
+            seen = False
             for _ in range(4):
                 time.sleep(1)
-                starts = [t for n in self.nodes() for t in n[:1] if t and words.startswith(t) and len(t) > 3]
+                nodes = self.nodes()
+                seen = seen or bool(nodes)
+                starts = [n[0] for n in nodes if n[0] and words.startswith(n[0]) and len(n[0]) > 3]
                 there = max(starts, key=len, default="")
                 if there == words:
                     return
+            if not seen:
+                raise Failed(f"“{words}” was typed, but something on the page never rests, so nothing can be seen of it")
         raise Failed(f"Only “{there}” arrived of “{words}”")
 
     def key(self, code):
@@ -320,7 +359,19 @@ def ring_a_test(phone, picture):
     phone.unlock()
 
 
-def check(phone, apk, restart):
+def sign(phone):
+    """The first day that is signed, with one thing on it."""
+    phone.tap("Sign", last=True)
+    phone.past_tip("Pull the glass up to sign", "One thing today", "tip-sign")
+    phone.shot("sign-the-day")
+    phone.drawn(None)
+    phone.pull("Swipe up to sign", "signing")
+    phone.drawn("the pull")
+    phone.past_tip("One ring for the whole day", "One thing left", "tip-ring")
+    phone.shot("today-signed")
+
+
+def check(phone, apk, restart, pages):
     def step(name):
         print("·", name, flush=True)
 
@@ -344,10 +395,11 @@ def check(phone, apk, restart):
     phone.pull("Swipe up to start", "the-name-through-the-lens")
     time.sleep(5)
     phone.shot("tasks-float-out")
-    # The marbles never rest, so this one button is pressed by where it is.
+    # The marbles never rest, so Android finds nothing here. The one white button is found in the picture, and where the phone
+    # can not take one, by its place above the bar at the bottom.
     inset = 48 * phone.dp if "threebutton" in sh("cmd overlay list | grep '\\[x\\].*navbar'") else 24 * phone.dp
     for _ in range(4):
-        phone.tap_at(phone.w / 2, phone.h - inset - (24 + 54 + 10 + 29) * phone.dp)
+        phone.tap_at(phone.w / 2, phone.white_button() or phone.h - inset - (24 + 54 + 10 + 29) * phone.dp)
         time.sleep(1.5)
         if phone.look("Your name"):
             break
@@ -375,6 +427,100 @@ def check(phone, apk, restart):
     phone.see("Nothing signed")
     phone.shot("today-empty")
 
+    if pages:
+        a_day(phone, step)
+    else:
+        phone.lock_with_pin()
+
+    step("the full alarm over the lock screen")
+    phone.tap("Alarm check")
+    phone.any_of("silence your alarms", "lets alarms through")
+    ring_a_test(phone, "full-alarm")
+
+    if int(sh("getprop ro.build.version.sdk")) >= 28:
+        step("the same, with battery use set to Restricted")
+        phone.restrict(True)
+        sh(f"am start -W -n {MAIN}")
+        ring_a_test(phone, "full-alarm-restricted")
+        phone.restrict(False)
+
+    step("the alarm log")
+    sh(f"am start -W -n {MAIN}")
+    phone.tap("Alarm log")
+    phone.see("all within a minute")
+    phone.shot("alarm-log")
+    late = [n[0] for n in phone.nodes() if "late" in n[0].lower() or n[0] == "On time"]
+    print("   how late the alarms were:", late)
+
+    phone.key(4)
+    phone.key(4)
+    phone.see("Add something")
+    if pages:
+        a_look_around(phone, step)
+
+    if restart:
+        step("a restart, and a must that rings before the first unlock")
+        phone.tap("Today")
+        phone.tap("Add something")
+        time.sleep(1.5)
+        due = (phone.clock() + dt.timedelta(minutes=5 if pages else 7)).replace(second=0)
+        phone.type(f"Stretch today {due:%H:%M} 10 min must")
+        phone.shot("a-must")
+        phone.tap("Add to today")
+        phone.see("Stretch")
+        if not pages:
+            # Nothing rings on a day that is not signed.
+            sign(phone)
+        if phone.pin and sh("getprop ro.crypto.type").strip() != "file":
+            # Old phones ask for the PIN before Android starts, and until then no app can do anything.
+            phone.take_pin_off()
+        adb("reboot")
+        time.sleep(20)
+        started(calm=5)
+        phone.fit()
+        locked = locked_storage()
+        print("   nobody has unlocked the phone yet" if locked else "   this phone opens its storage by itself")
+        # Android tells every app about the restart, one after the other, and that takes a while.
+        up = time.time()
+        while APP not in sh("dumpsys alarm"):
+            if time.time() > up + 150:
+                raise Failed("The alarms were not set again after a restart")
+            time.sleep(2)
+        print(f"   the alarms are set again, {time.time() - up:.0f} s after the phone was up")
+        while phone.clock() < due + dt.timedelta(seconds=8):
+            time.sleep(1)
+        if "Stretch" not in sh("dumpsys notification --noredact"):
+            raise Failed("The call after the restart did not come")
+        phone.wake()
+        phone.shot("the-call-after-a-restart")
+        phone.key(223)
+        while phone.clock() < due + dt.timedelta(minutes=6, seconds=6):
+            time.sleep(2)
+        front = phone.front()
+        phone.shot("the-full-alarm-after-a-restart")
+        if "AlarmActivity" not in front:
+            raise Failed(f"The full alarm did not take over the screen after the restart: {front}")
+        if locked and not locked_storage():
+            raise Failed("The phone was unlocked in the meantime, so this proves nothing")
+        phone.pull("Swipe up to start", "started-from-the-lock-screen", after=3)
+        phone.unlock()
+        time.sleep(5)
+        sh(f"am start -W -n {MAIN}")
+        phone.see("Stretch")
+        phone.see("Focus")
+        phone.shot("after-the-restart")
+        # This time the phone started the app and not a person, and everything has to be there all the same.
+        phone.see("Add something")
+        phone.tap("Calendar")
+        phone.see("Rest days")
+        phone.tap("Today")
+
+    if phone.emulator and pages:
+        midnight(phone, step)
+
+
+def a_day(phone, step):
+    """What a day is made of: writing it down, signing it, a call, the timer, and every other page on the way."""
     step("add an item by typing a line")
     due = (phone.clock() + dt.timedelta(minutes=4)).replace(second=0)
     phone.tap("Add something")
@@ -385,14 +531,7 @@ def check(phone, apk, restart):
     phone.see("Call landlord")
 
     step("sign the day")
-    phone.tap("Sign", last=True)
-    phone.past_tip("Pull the glass up to sign", "One thing today", "tip-sign")
-    phone.shot("sign-the-day")
-    phone.drawn(None)
-    phone.pull("Swipe up to sign", "signing")
-    phone.drawn("the pull")
-    phone.past_tip("One ring for the whole day", "One thing left", "tip-ring")
-    phone.shot("today-signed")
+    sign(phone)
     if APP not in sh("dumpsys alarm"):
         raise Failed("No alarm is set")
 
@@ -532,30 +671,9 @@ def check(phone, apk, restart):
     phone.key(4)
     phone.tap("Today")
 
-    step("the full alarm over the lock screen")
-    phone.tap("Alarm check")
-    phone.any_of("silence your alarms", "lets alarms through")
-    ring_a_test(phone, "full-alarm")
 
-    if int(sh("getprop ro.build.version.sdk")) >= 28:
-        step("the same, with battery use set to Restricted")
-        phone.restrict(True)
-        sh(f"am start -W -n {MAIN}")
-        ring_a_test(phone, "full-alarm-restricted")
-        phone.restrict(False)
-
-    step("the alarm log")
-    sh(f"am start -W -n {MAIN}")
-    phone.tap("Alarm log")
-    phone.see("all within a minute")
-    phone.shot("alarm-log")
-    late = [n[0] for n in phone.nodes() if "late" in n[0].lower() or n[0] == "On time"]
-    print("   how late the alarms were:", late)
-
+def a_look_around(phone, step):
     step("the light theme and the year")
-    phone.key(4)
-    phone.key(4)
-    phone.see("Nothing left")
     phone.tap("Settings")
     phone.tap("Light")
     phone.shot("settings-light")
@@ -564,62 +682,6 @@ def check(phone, apk, restart):
     phone.shot("today-light")
     phone.tap("Goals")
     phone.shot("the-year-light")
-
-    if restart:
-        step("a restart, and a must that rings before the first unlock")
-        phone.tap("Today")
-        phone.tap("Add something")
-        time.sleep(1.5)
-        due = (phone.clock() + dt.timedelta(minutes=5)).replace(second=0)
-        phone.type(f"Stretch today {due:%H:%M} 10 min must")
-        phone.shot("a-must")
-        phone.tap("Add to today")
-        phone.see("Stretch")
-        if phone.pin and sh("getprop ro.crypto.type").strip() != "file":
-            # Old phones ask for the PIN before Android starts, and until then no app can do anything.
-            phone.take_pin_off()
-        adb("reboot")
-        time.sleep(20)
-        started(calm=5)
-        locked = locked_storage()
-        print("   nobody has unlocked the phone yet" if locked else "   this phone opens its storage by itself")
-        # Android tells every app about the restart, one after the other, and that takes a while.
-        up = time.time()
-        while APP not in sh("dumpsys alarm"):
-            if time.time() > up + 150:
-                raise Failed("The alarms were not set again after a restart")
-            time.sleep(2)
-        print(f"   the alarms are set again, {time.time() - up:.0f} s after the phone was up")
-        while phone.clock() < due + dt.timedelta(seconds=8):
-            time.sleep(1)
-        if "Stretch" not in sh("dumpsys notification --noredact"):
-            raise Failed("The call after the restart did not come")
-        phone.wake()
-        phone.shot("the-call-after-a-restart")
-        phone.key(223)
-        while phone.clock() < due + dt.timedelta(minutes=6, seconds=6):
-            time.sleep(2)
-        front = phone.front()
-        phone.shot("the-full-alarm-after-a-restart")
-        if "AlarmActivity" not in front:
-            raise Failed(f"The full alarm did not take over the screen after the restart: {front}")
-        if locked and not locked_storage():
-            raise Failed("The phone was unlocked in the meantime, so this proves nothing")
-        phone.pull("Swipe up to start", "started-from-the-lock-screen", after=3)
-        phone.unlock()
-        time.sleep(5)
-        sh(f"am start -W -n {MAIN}")
-        phone.see("Stretch")
-        phone.see("Focus")
-        phone.shot("after-the-restart")
-        # This time the phone started the app and not a person, and everything has to be there all the same.
-        phone.see("Add something")
-        phone.tap("Calendar")
-        phone.see("Rest days")
-        phone.tap("Today")
-
-    if phone.emulator:
-        midnight(phone, step)
 
 
 def midnight(phone, step):
@@ -678,6 +740,7 @@ def main():
     parser.add_argument("--out", default="pictures")
     parser.add_argument("--size", help="use the phone at another size, such as 720x1600x280 (the last is the density)")
     parser.add_argument("--no-restart", action="store_true")
+    parser.add_argument("--alarms", action="store_true", help="only what decides whether it rings, which takes ten minutes")
     options = parser.parse_args()
     started()
     phone = Phone(options.out, options.size)
@@ -686,12 +749,13 @@ def main():
         sys.exit("RESOLVE is quiet at night, so its calls can only be checked between 07:00 and 20:00.")
     problem = None
     try:
-        check(phone, options.apk, not options.no_restart)
+        check(phone, options.apk, not options.no_restart, not options.alarms)
     except Failed as failed:
         problem = str(failed)
     try:
         if problem:
             phone.shot("where-it-stopped")
+            phone.restless()
         crash = phone.crashed()
         (phone.out / "crashes.txt").write_text(adb("logcat", "-b", "crash", "-d"))
         (phone.out / "log.txt").write_text(adb("logcat", "-d", "-t", "6000", timeout=120))

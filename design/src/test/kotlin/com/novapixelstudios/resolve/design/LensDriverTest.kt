@@ -56,6 +56,19 @@ class LensDriverTest {
         assertEquals(0f, glass.gone + glass.pulled)
     }
 
+    @Test fun `a slow phone is as far after half a second as a fast one`() {
+        fun after(frame: Float): List<Float> {
+            val glass = LensDriver()
+            glass.resize(390f, 844f, 0f)
+            glass.waitBelow()
+            repeat((3 / frame).toInt()) { glass.step(frame) }
+            glass.timer(384f, .8f)
+            repeat((.5f / frame).toInt()) { glass.step(frame) }
+            return listOf(glass.lens.y, glass.lens.r, glass.lens[Part.ARC] * 100, glass.lens[Part.GLOW] * 100)
+        }
+        after(1 / 60f).zip(after(1 / 8f)).forEach { (fast, slow) -> assertEquals(fast, slow, 15f) }
+    }
+
     @Test fun `a timer sleeps from one second to the next`() {
         glass.resize(390f, 844f, 0f)
         glass.timer(384f, 1f)

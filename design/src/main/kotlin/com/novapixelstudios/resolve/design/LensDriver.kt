@@ -127,8 +127,8 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
 
     /** One frame, [passed] seconds after the last one. */
     internal fun step(passed: Float) {
-        // After a long pause the springs go on from where they were and do not jump.
-        val dt = min(.04f, passed)
+        // A slow phone shows fewer pictures of the same movement, and is not slower at it. After a long pause nothing jumps ahead.
+        val dt = min(.25f, passed)
         lens.time += dt
         if (!held) {
             for (s in arrayOf(sx, sy, sr)) s.step(dt)
@@ -165,7 +165,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
             lens.wobble = max(lens.wobble, .006f * p)
         }
         lens.wobble *= exp(-dt * 3.2f)
-        if (marbles.any) marbles.step(dt, this)
+        if (marbles.any) ceil(dt / .04f).toInt().coerceAtLeast(1).let { n -> repeat(n) { marbles.step(dt / n, this) } }
         lens.redraw()
     }
 

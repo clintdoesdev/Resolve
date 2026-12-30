@@ -136,7 +136,7 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
 - `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text, `PLAIN=1` the simple glass and `OLD=1` a phone below Android 13. `FILM=1` lets the `film` tests of `MomentsTest` draw a pull picture by picture. Without `--rerun`, Gradle does not notice that one of these changed.
-- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on four versions of Android after every push to `main`, on five more when someone presses Run workflow, and keeps the pictures.
+- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on four versions of Android after every push to `main`, and keeps the pictures. Run workflow checks the alarms (`--alarms`) on five more.
 - Never call a change to the alarms finished before that script passes.
 
 ## GitHub
