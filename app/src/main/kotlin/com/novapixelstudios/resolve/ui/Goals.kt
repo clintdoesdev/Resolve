@@ -117,7 +117,7 @@ private fun YearDial(today: LocalDate, ends: Map<LocalDate, DayEnd>, look: Look,
     val total = today.lengthOfYear()
     val quarters = List(4) { Quarter(today.year, it + 1).start.dayOfYear - 1 }
     val resolved = ends.values.count { it == DayEnd.RESOLVED }
-    Canvas(modifier.clearAndSetSemantics { contentDescription = "The year as $total marks. $resolved days are resolved, today is day ${today.dayOfYear}." }) {
+    Canvas(modifier.clearAndSetSemantics { contentDescription = "The year as $total marks. ${if (resolved == 1) "One day is" else "$resolved days are"} resolved, today is day ${today.dayOfYear}." }) {
         val c = center
         val r = size.minDimension / 2
         for (d in 0 until total) {

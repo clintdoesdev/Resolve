@@ -79,7 +79,7 @@ fun InsightsPage() {
 
     Page(tabs = true, gap = 16.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Small("${quarter.name}, ${today.dayOfYear - quarter.start.dayOfYear + 1} days", Modifier.padding(horizontal = 2.dp))
+            Small("${quarter.name}, ${Say.days(today.dayOfYear - quarter.start.dayOfYear + 1)}", Modifier.padding(horizontal = 2.dp))
             RoundButton(Icons.Grid, "Your record", iconSize = 20.dp) { shell.nav.go(Route.Record) }
         }
         when {

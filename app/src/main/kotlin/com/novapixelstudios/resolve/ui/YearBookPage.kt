@@ -411,6 +411,6 @@ private fun yearCard(context: Context, book: YearBook, history: History): Bitmap
     centred(if (book.closed == 1) "day closed" else "days closed", 584f, 42f, 450, Poster.INK2)
     centred("My ${book.year}", 924f, 58f, 540, track = -.01f)
     val hours = book.total.minutes / 60
-    centred(listOfNotNull(if (hours > 0) "$hours hours of focus" else null, book.longest?.let { "${it.run} days in a row" }).joinToString(", ").ifEmpty { "RESOLVE" }, 988f, 37f, 450, Poster.INK2)
+    centred(listOfNotNull(if (hours > 0) "$hours ${if (hours == 1) "hour" else "hours"} of focus" else null, book.longest?.let { "${it.run} days in a row" }).joinToString(", ").ifEmpty { "RESOLVE" }, 988f, 37f, 450, Poster.INK2)
     picture
 }

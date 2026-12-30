@@ -132,7 +132,7 @@ fun BigDaysPage(first: Long?) {
                     key(day.id) {
                         val q = room.point(i + 1)
                         Column(
-                            Modifier.middleAt(q.x, if (room.height > 300) q.y + 11 else q.y).press("${day.title}, in ${day.daysTo(today)} days") { shell.tick(); chosen = day.id }.padding(horizontal = 6.dp),
+                            Modifier.middleAt(q.x, if (room.height > 300) q.y + 11 else q.y).press("${day.title}, ${nearSaid(day.daysTo(today)).lowercase()}") { shell.tick(); chosen = day.id }.padding(horizontal = 6.dp),
                             Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.size(max(44f, q.r * 2).dp), Alignment.Center) { Txt("${day.daysTo(today)}", type((q.r * .64f).toInt().coerceIn(13, 30), if (q.r > 30) 400 else 560, 1f, figures = true).inGlass()) }
@@ -275,7 +275,7 @@ fun BigDayFormPage(id: Long?) {
             Label("Work before it")
             Card(radius = 28.dp, padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Txt("How many times", Type.title); Txt(if (blocks == 0) "None" else "$blocks", Type.title) }
-                SlideBar(blocks, 0..24 step 1, "How many times", say = { if (it == 0) "None" else "$it times" }) { blocks = it; shell.haptics.play(Feeling.TICK) }
+                SlideBar(blocks, 0..24 step 1, "How many times", say = { if (it == 0) "None" else times(it) }) { blocks = it; shell.haptics.play(Feeling.TICK) }
                 if (blocks > 0) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) { Txt("Each takes", Type.title); Txt(Say.minutes(minutes), Type.title) }
                     SlideBar(minutes.coerceIn(15, 240), 15..240 step 15, "Each takes", say = Say::minutes) { minutes = it; shell.haptics.play(Feeling.TICK) }
