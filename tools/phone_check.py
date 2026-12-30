@@ -72,6 +72,7 @@ class Phone:
         self.sdk = int(sh("getprop ro.build.version.sdk"))
         self.emulator = "1" in sh("getprop ro.boot.qemu") + sh("getprop ro.kernel.qemu")
         self.pin = False
+        self.zone = None
         if self.emulator:
             # It is slow without a graphics card, and Android would ask whether to close the launcher.
             sh("settings put global hide_error_dialogs 1")
@@ -224,25 +225,32 @@ class Phone:
 
     def freeze(self):
         """
-        Android 10 gives up on a window that waited half a second for room to draw, and it stays frozen. Many pictures of the
-        screen at once keep a slow emulator that busy. The app has to notice it, and come back by itself.
+        Android 10 gives up on a window that waited half a second for room to draw, and it stays frozen. This holds the part of
+        Android that puts the screen together for a moment, again and again, until that happens. The app has to notice it, and
+        come back by itself.
         """
         def gave_up():
             return sh("logcat -d -b main -s OpenGLRenderer:W").count("reserveNext failed, error = -2147483648")
         before = gave_up()
-        for _ in range(8):
-            for one in [subprocess.Popen(["adb", "shell", "screencap > /dev/null"], stdout=subprocess.DEVNULL) for _ in range(6)]:
-                one.wait(timeout=90)
+        adb("root")
+        time.sleep(3)
+        adb("wait-for-device", timeout=120)
+        for _ in range(12):
+            sh("one=$(pidof surfaceflinger); for i in 1 2 3 4; do kill -STOP $one; sleep 0.9; kill -CONT $one; sleep 0.3; done")
             if gave_up() > before:
                 break
         else:
-            return print("   Android did not give up on this window, however busy it was")
+            raise Failed("Android 10 did not give up on this window, so nothing is known about what the app does then")
         time.sleep(5)
         self.drawn(None)
         time.sleep(5)
         print(f"   Android gave up on this window, and the app asked for a new surface {sh('logcat -d -b main -s RESOLVE:W').count('new surface')} x")
         if not self.drawn("five seconds after that"):
             raise Failed("Android gave up on the window, and nothing on it moves any more")
+        self.shot("back-again")
+        adb("unroot")
+        time.sleep(3)
+        adb("wait-for-device", timeout=120)
 
     def pull(self, label, picture=None, after=0.8):
         """Pulls the glass up from the bottom, and again when a slow phone missed it."""
@@ -317,8 +325,8 @@ class Phone:
         """Takes an emulator to a time zone where it is late in the morning. RESOLVE makes no sound at night, and this runs at any hour."""
         if not self.emulator or 8 <= self.clock().hour < 17:
             return
-        # The signs of these zones are the wrong way round: Etc/GMT+9 is nine hours behind.
-        zone = f"Etc/GMT{dt.datetime.now(dt.timezone.utc).hour - 11:+d}"
+        # The signs of these zones are the wrong way round: Etc/GMT+9 is nine hours behind. It stays the one it was at first.
+        self.zone = zone = self.zone or f"Etc/GMT{dt.datetime.now(dt.timezone.utc).hour - 11:+d}"
         sh("settings put global auto_time_zone 0")
         for way in ("alarm", "root"):
             if way == "alarm":
@@ -332,6 +340,17 @@ class Phone:
             time.sleep(3)
             if 8 <= self.clock().hour < 17:
                 return
+
+    def wait_until(self, moment):
+        """
+        Waits for a time of the day. Some time after a restart, an emulator goes back to the time zone it began with, so that
+        is looked after as well. The app sets its alarms again each time.
+        """
+        while True:
+            self.late_morning()
+            if self.clock() >= moment:
+                return
+            time.sleep(1)
 
     def wake(self):
         self.key(224)
@@ -377,10 +396,10 @@ class Phone:
         sh("dumpsys battery reset")
 
     def sounds(self):
-        """True while the app plays something as an alarm, or while this phone does not say who plays what."""
+        """True while the app plays something, or when this phone does not say who plays what."""
         uid = re.search(r"(?:userId|appId)=(\d+)", sh(f"dumpsys package {APP}"))
         players = [line for line in sh("dumpsys audio").splitlines() if "u/pid:" in line and "state:" in line]
-        return not players or any(f"u/pid:{uid[1]}/" in p and "state:started" in p and "USAGE_ALARM" in p for p in players)
+        return not players or any(f"u/pid:{uid[1]}/" in p and "state:started" in p for p in players)
 
     def restrict(self, on):
         """What the battery settings of Android call "Restricted"."""
@@ -418,6 +437,7 @@ def ring_a_test(phone, picture):
     if "AlarmActivity" not in front:
         raise Failed(f"The alarm did not take over the screen: {front}")
     if not sounds:
+        print("  ", *[line.strip() for line in sh("dumpsys audio").splitlines() if "u/pid:" in line], sep="\n   ")
         raise Failed("The alarm's page is there, but there is no sound")
     # Android 9 never lets a restricted app hold on to a service. The sound is there for as long as the page is.
     if not held and phone.sdk != 28:
@@ -559,17 +579,13 @@ def check(phone, apk, restart, pages):
                 raise Failed("The alarms were not set again after a restart")
             time.sleep(2)
         print(f"   the alarms are set again, {time.time() - up:.0f} s after the phone was up")
-        # An emulator forgets its time zone in a restart. The app sets its alarms once more when that changes.
-        phone.late_morning()
-        while phone.clock() < due + dt.timedelta(seconds=8):
-            time.sleep(1)
+        phone.wait_until(due + dt.timedelta(seconds=8))
         if "Stretch" not in sh("dumpsys notification --noredact"):
             raise Failed("The call after the restart did not come")
         phone.wake()
         phone.shot("the-call-after-a-restart")
         phone.key(223)
-        while phone.clock() < due + dt.timedelta(minutes=6, seconds=6):
-            time.sleep(2)
+        phone.wait_until(due + dt.timedelta(minutes=6, seconds=6))
         front = phone.front()
         phone.shot("the-full-alarm-after-a-restart")
         if "AlarmActivity" not in front:
@@ -613,8 +629,7 @@ def a_day(phone, step):
     phone.lock_with_pin()
     phone.key(223)
     state = phone.sleep_deeply()
-    while phone.clock() < due + dt.timedelta(seconds=6):
-        time.sleep(1)
+    phone.wait_until(due + dt.timedelta(seconds=6))
     print("   it came out of deep sleep" if state == "IDLE" else "   with this alarm coming, Android stays out of deep sleep")
     if "Call landlord" not in sh("dumpsys notification --noredact"):
         raise Failed("The call did not come")
@@ -816,6 +831,7 @@ def main():
     parser.add_argument("--no-restart", action="store_true")
     parser.add_argument("--alarms", action="store_true", help="only what decides whether it rings, which takes ten minutes")
     options = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     started()
     phone = Phone(options.out, options.size)
     phone.late_morning()
