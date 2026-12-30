@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +53,7 @@ fun Dome(
                 .semantics {
                     role = Role.Button
                     contentDescription = text
-                    onClick { if (enabled) { glass.letGo(); letGo() }; true }
+                    if (enabled) onClick { glass.letGo(); letGo(); true } else disabled()
                 }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
@@ -89,7 +90,7 @@ fun Dome(
             Txt(
                 text, if (strong) type(17, 560) else type(15),
                 Modifier.padding(top = if (strong) 36.dp else 0.dp, bottom = if (strong) 0.dp else 34.dp + bottom).graphicsLayer { alpha = 1 - (glass.pulled * 5).coerceIn(0f, 1f) },
-                color = if (strong) look.ink else look.ink2,
+                color = if (strong && enabled) look.ink else look.ink2,
             )
         }
     }

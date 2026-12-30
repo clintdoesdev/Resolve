@@ -1,7 +1,14 @@
 package com.novapixelstudios.resolve.ui
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +68,7 @@ import com.novapixelstudios.resolve.planner.Proof
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Say
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -209,21 +217,43 @@ private fun Photo(files: File, name: String) {
     picture?.let { Image(it, "Photo kept as proof", Modifier.fillMaxWidth().aspectRatio((it.width.toFloat() / it.height).coerceIn(.8f, 2.4f)).clip(RoundedCornerShape(26.dp)).background(Color.Black), contentScale = ContentScale.Crop) }
 }
 
-/** Copies a picked picture into the app, no bigger than a screen, so a backup stays small. */
-private suspend fun keepPhoto(context: android.content.Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+/** The longest side of a photo that is kept. Bigger than a screen only makes a backup bigger. */
+private const val SIDE = 1600
+
+/** Copies a picked picture into the app, and gives its name. */
+private suspend fun keepPhoto(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+}?.let { keepPhoto(context, it) }
+
+/** Keeps a picture, upright and no bigger than a screen, and gives its name. */
+internal suspend fun keepPhoto(context: Context, bytes: ByteArray): String? = withContext(Dispatchers.IO) {
     runCatching {
-        val picture = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                val scale = 1600f / maxOf(info.size.width, info.size.height)
+        val picture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val scale = SIDE / maxOf(info.size.width, info.size.height).toFloat()
                 if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        } else {
-            context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 }) }
-        } ?: return@runCatching null
+        } else upright(bytes)
         val name = "proof-${System.currentTimeMillis()}.jpg"
-        val folder = Backups.photoFolder(context).apply { mkdirs() }
-        File(folder, name).outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        File(Backups.photoFolder(context).apply { mkdirs() }, name).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 82, it) }
         name
     }.getOrNull()
+}
+
+/** Before Android 9 nothing turned a photo by itself, and most cameras only write down which way is up. */
+@SuppressLint("ExifInterface")
+private fun upright(bytes: ByteArray): Bitmap {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+    var less = 1
+    while (maxOf(size.outWidth, size.outHeight) / (less * 2) >= SIDE) less *= 2
+    val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = less })
+    val turn = when (ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> return picture
+    }
+    return Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, Matrix().apply { postRotate(turn) }, true)
 }

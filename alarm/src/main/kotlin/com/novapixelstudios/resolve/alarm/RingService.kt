@@ -61,9 +61,13 @@ class RingService : Service() {
         alarms.sounds(Ringing(ring))
         if (ring.stage.takesOver) {
             val rings = if (ring.stage == Stage.TEST) 1 else Ladder.RINGS
-            ringer.rounds(rings, plain = settingsPlain(), onRing = { alarms.sounds(Ringing(ring, it)) }, onEnd = ::finish)
+            ringer.rounds(
+                rings, plain = settingsPlain(), voice = alarms.voiceFor(ring, saved),
+                onRing = { alarms.sounds(Ringing(ring, it)) }, onVoice = { alarms.sounds(Ringing(ring, it, speaks = true)) }, onEnd = ::finish,
+            )
         } else {
-            ringer.call(soundOf(ring.stage), onEnd = ::finish)
+            // The next part of a routine is only a hint, so it is a soft one.
+            ringer.call(soundOf(ring.stage), gain = if (ring.stage == Stage.NEXT_PART) .5f else 1f, onEnd = ::finish)
         }
         return START_NOT_STICKY
     }
@@ -77,7 +81,7 @@ class RingService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (ring != null && ring.stage != Stage.TEST) {
             val saved = alarms.saved()
-            if (!alarms.isSettled(ring, saved)) alarms.notices.show(ring, saved, over = true)
+            if (ring.stage != Stage.NEXT_PART && !alarms.isSettled(ring, saved)) alarms.notices.show(ring, saved, over = true)
         }
         alarms.sounds(null)
         current = null

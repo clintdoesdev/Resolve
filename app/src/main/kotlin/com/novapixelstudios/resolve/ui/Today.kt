@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.design.Bead
@@ -105,6 +106,7 @@ fun TodayPage() {
             on != null -> NowCard(shell, on)
         }
         YearTurns(shell)
+        BigDayNear(shell)
         // In the last three days of a quarter it is time to close it.
         val closing = shell.aims.filter { closes(it, today) && today >= it.target.end.minusDays(2) }
         if (closing.isNotEmpty() && before.isEmpty() && yearToSign(today) == null) CloseRow(closing)
@@ -237,7 +239,12 @@ private fun NowCard(shell: Shell, item: Item) {
                 Txt(top, type(15, 560), color = Color.White, lines = 1)
                 Txt(item.title, type(25, 560, 1.08f, -.015f), color = Color.White, lines = 3)
             }
-            TwoButtons((if (running) Icons.Hourglass else Icons.Play) to (if (running) "Focus" else "Start"), Icons.Check to "Done", go) { shell.finish(item) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TwoButtons((if (running) Icons.Hourglass else Icons.Play) to (if (running) "Focus" else "Start"), Icons.Check to "Done", go) { shell.finish(item) }
+                if (shell.offersTwo(item)) Txt(
+                    "Moved ${times(item.moves)}. Just do two minutes", type(15, 540), Modifier.press { shell.tick(); shell.nav.go(Route.Two(item.id)) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 14.dp), Color.White, align = TextAlign.Center, lines = 2,
+                )
+            }
         }
     }
 }
@@ -298,6 +305,19 @@ private fun YearTurns(shell: Shell) {
         val left = java.time.Duration.between(shell.now, today.plusDays(1).atStartOfDay()).seconds
         GoRow(Icons.Moon, "The last day of ${today.year}", hoursLeft(left).replaceFirstChar { it.uppercase() } + ". Look back, and choose what is next") { shell.nav.go(Route.Eve) }
     } else if (today.monthValue == 1 && today.dayOfMonth <= 10 && !n.signed) GoRow(Icons.Target, "Choose what $year is for", "Three goals at most, signed once") { shell.nav.go(Route.YearGoals(year)) }
+}
+
+/** The next big day, when it is close, or when there is still work before it that has no place yet. */
+@Composable
+private fun BigDayNear(shell: Shell) {
+    val today = shell.today
+    val days by remember { shell.store.bigDays() }.live(emptyList())
+    val prep by remember { shell.store.prep() }.live(emptyMap())
+    val next = days.filter { it.date >= today }.minByOrNull { it.date } ?: return
+    val left = next.daysTo(today)
+    val missing = next.blocks - prep[next.id].orEmpty().count { it.state == State.DONE || !it.state.answered }
+    if (left > 1 && (left > 14 || missing <= 0)) return
+    GoRow(Icons.Flag, next.title, nearSaid(left) + if (missing > 0 && left > 1) ". ${Say.things(missing, "block")} of work ${if (missing == 1) "has" else "have"} no day yet" else "") { shell.nav.go(Route.BigDays(next.id)) }
 }
 
 @Composable

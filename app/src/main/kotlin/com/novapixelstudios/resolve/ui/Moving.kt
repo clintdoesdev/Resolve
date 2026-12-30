@@ -104,7 +104,7 @@ fun GoRow(icon: ImageVector, title: String, sub: String, done: Boolean = false, 
         Arrangement.spacedBy(13.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(42.dp).background(if (done) look.limeWash else look.card2, CircleShape), Alignment.Center) { Icon(if (done) Icons.Check else icon, size = 20.dp, color = if (done) look.limeInk else look.ink) }
-        Column(Modifier.weight(1f)) { Txt(title, Type.title, lines = 1); Small(sub, lines = 2) }
+        Column(Modifier.weight(1f)) { Txt(title, Type.title, lines = 2); Small(sub, lines = 3) }
         Icon(Icons.ChevronRight, size = 18.dp, color = look.ink3)
     }
 }

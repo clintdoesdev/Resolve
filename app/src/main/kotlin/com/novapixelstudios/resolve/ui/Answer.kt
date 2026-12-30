@@ -152,6 +152,7 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
             Big(if (shrink) Icons.Sliders else Icons.ArrowRight, if (shrink) "Shrink" else "Move", look.violetWash, look.violetInk, pick, Pick.MOVE) { shell.tick(); pick = it }
             Big(Icons.Close, "Drop", look.card2, look.ink, pick, Pick.DROP) { shell.tick(); pick = it }
         }
+        if (pick == null && shell.offersTwo(item)) GoRow(Icons.Hourglass, "Or do two minutes of it", "It was moved ${times(item.moves)}. After two minutes you may stop") { shell.nav.go(Route.Two(item.id)) }
         AnimatedVisibility(pick != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (pick == Pick.MOVE) {
@@ -169,6 +170,11 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val reasons = listOf(Reason.OUT_OF_TIME, Reason.TOO_TIRED, Reason.BLOCKED, Reason.TOO_BIG, Reason.FORGOT) + if (pick == Pick.DROP) listOf(Reason.NOT_NEEDED) else emptyList()
                     reasons.forEach { r -> Chip(Say.reason(r), r == why) { shell.tick(); why = if (why == r) null else r } }
+                }
+                val jar = shell.settings.jar
+                if (jar.on && item.must && why != Reason.NOT_NEEDED) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    com.novapixelstudios.resolve.design.Icon(Icons.Coins, size = 18.dp, color = look.ink2)
+                    Small("It was a must, so ${jar.price()} goes into the jar.", size = 15)
                 }
             }
         }
@@ -210,7 +216,7 @@ private fun androidx.compose.foundation.layout.RowScope.Big(icon: ImageVector, t
 }
 
 /** The next two days that are not rest days. */
-private fun nextDays(after: LocalDate, shell: Shell): List<LocalDate> =
+internal fun nextDays(after: LocalDate, shell: Shell): List<LocalDate> =
     generateSequence(after.plusDays(1)) { it.plusDays(1) }.take(14).filter { !shell.settings.hours.restsOn(it) }.take(2).toList().ifEmpty { listOf(after.plusDays(1), after.plusDays(2)) }
 
 /** After the last answer: today has its moment, an older day goes quietly. */

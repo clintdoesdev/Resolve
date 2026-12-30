@@ -123,6 +123,9 @@ fun SettingsPage() {
             SettingRow(Icons.LinkIcon, "Evening save", sub = "Half an hour before closing time, and only when a chain of days would end", end = { Switch(s.eveningSave) }) { shell.tick(); shell.set { it.copy(eveningSave = !it.eveningSave) } }
         }
         Card(radius = 30.dp, padding = listCard) {
+            SettingRow(Icons.Coins, "The jar", if (s.jar.on) "On" else "Off", sub = "Money that a missed must costs you") { go(Route.Coins) }
+        }
+        Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
             SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
             if (canBend) SettingRow(Icons.Drop, "Simple glass", sub = "Easier for a slow phone. The glass stops bending what is under it", end = { Switch(s.plainGlass == true) }) {
@@ -340,7 +343,7 @@ fun AboutPage() {
             Column { Txt("RESOLVE", type(26, 560, 1.15f, -.01f)); Small("Version ${BuildConfig.VERSION_NAME}", size = 15) }
         }
         Txt("Plan the year. Finish the day.", type(20, 400))
-        Small("No account, no ads and no internet access. Everything stays on this phone. The code is open, so anyone can check that.", size = 16)
+        Small("No account, no ads and no internet access. Everything stays on this phone, also a photo or a recording. The code is open, so anyone can check that.", size = 16)
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.Code, "Source code", "GitHub") { go(SOURCE) }
             SettingRow(Icons.Alert, "An alarm did not ring?", "Report it") { go("$SOURCE/issues/new/choose") }
@@ -348,7 +351,7 @@ fun AboutPage() {
         }
         Small(
             "Made by ClintDoesDev, Nova Pixel Studios.\n\nThe sounds are recordings from the Versilian Community Sample Library (CC0), arranged for this app. " +
-                "The typeface is Google Sans Flex (SIL Open Font License 1.1). The icons are from Lucide (ISC).",
+                "The typeface is Google Sans Flex (SIL Open Font License 1.1). The icons are from Lucide (ISC). ZXing (Apache 2.0) reads the codes that end an alarm.",
             Modifier.padding(horizontal = 4.dp), size = 15,
         )
     }

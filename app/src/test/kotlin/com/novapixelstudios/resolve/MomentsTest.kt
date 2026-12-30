@@ -2,6 +2,8 @@ package com.novapixelstudios.resolve
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
@@ -23,6 +26,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
+import com.novapixelstudios.resolve.planner.Stop
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.flow.first
@@ -34,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowDialog
 
@@ -151,6 +156,68 @@ class MomentsTest {
         }
     }
 
+    /** A step is a push up and down, half a second long. */
+    private fun walk(steps: Int) {
+        val sensors = app.getSystemService(SensorManager::class.java)
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!!
+        repeat(steps * 26) {
+            clock += 20
+            val push = kotlin.math.max(0.0, kotlin.math.sin(2 * Math.PI * clock / 520.0)) * 3.4 - 1
+            shadowOf(sensors).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor).setValues(floatArrayOf(0f, 0f, (9.81 + push).toFloat())).setTimestamp(clock * 1_000_000).build())
+        }
+    }
+    private var clock = 10_000L
+
+    @Test fun locked() {
+        runBlocking { Seed.fill(app, signed = false); app.now.time = Seed.today.atTime(6, 0) }
+        Seed.senses(app)
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
+        val ids = runBlocking {
+            Seed.sign(app)
+            Stop.entries.drop(1).zip(listOf("Run 5 km", "Write case study 3", "Read 30 pages")) { stop, title ->
+                val item = app.graph.store.items(Seed.today).first().single { it.title == title }
+                app.graph.store.edit(item.copy(stop = stop))
+                stop to item.id
+            }.toMap()
+        }
+        for ((stop, id) in ids) {
+            app.now.time = runBlocking { app.graph.store.items(Seed.today).first().single { it.id == id }.start!!.let { Seed.today.atTime(it) }.plusMinutes(6) }
+            runBlocking { app.graph.alarms.sync() }
+            ActivityScenario.launch<AlarmActivity>(AppDoors(app).alarm(Ring(id, Stage.FULL_ALARM, app.now.time))).use {
+                pass(1500); keep("70-locked-${stop.name.lowercase()}")
+                if (stop != Stop.STEPS) return@use
+                walk(13); pass(900); keep("71-locked-walking")
+                walk(12); pass(900); keep("72-locked-open")
+                pull("Swipe up to start"); pass(2600); keep("73-locked-started")
+            }
+        }
+    }
+
+    @Test fun extras() {
+        runBlocking { Seed.fill(app); Seed.jar(app) }
+        Seed.senses(app)
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
+        val read = runBlocking { Seed.id(app, "Read 30 pages") }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Add(item = read))).use {
+            opened(); pass(900)
+            choose("How it stops"); pass(1200); keep("80-how-it-stops")
+            choose("Scan a code"); pass(400); keep("81-how-it-stops-code")
+            choose("Done"); pass(700)
+            choose("Parts"); pass(1200); keep("82-parts-empty")
+            rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onLast().performTextInput("Water and stretch 5\nRead ten pages 10 min\nPlan the first must")
+            pass(900); keep("83-parts")
+        }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Answer(item = read))).use {
+            opened(); pass(900)
+            choose("Drop"); pass(1200); keep("84-answer-with-jar")
+        }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Voice(1))).use {
+            opened(); pass(900)
+            rule.onNode(hasContentDescription("Record", substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+            pass(3400); keep("85-voice-listening")
+        }
+    }
+
     @Test fun signing() {
         runBlocking { Seed.fill(app, signed = false) }
         app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
@@ -231,7 +298,7 @@ class MomentsTest {
         }
     }
 
-    private fun choose(text: String, which: Int) = rule.onAllNodes(hasText(text))[which].performSemanticsAction(SemanticsActions.OnClick).also { pass(700) }
+    private fun choose(text: String, which: Int = 0) = rule.onAllNodes(hasText(text))[which].performSemanticsAction(SemanticsActions.OnClick).also { pass(700) }
     private fun scroll(dp: Float) = rule.onAllNodes(isRoot()).onFirst().run {
         performTouchInput { down(center) }
         for (i in 1..10) { performTouchInput { moveBy(Offset(0f, -dp / 10 * density)) }; pass(20) }

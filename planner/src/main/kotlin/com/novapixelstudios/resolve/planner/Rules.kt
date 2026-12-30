@@ -69,6 +69,12 @@ object Rules {
         return item.copy(addedMinutes = item.addedMinutes + minutes)
     }
 
+    /** On to the next part of a routine, before the time of this one is over. */
+    fun nextPart(item: Item, now: Long): Item {
+        need(item.state == State.RUNNING) { "Only a running item can go on" }
+        return item.copy(parts = Routine.skip(item.parts, item.workedMs(now)))
+    }
+
     fun canPutOff(item: Item): Boolean = item.state == State.OPEN && item.laters < LATERS
 
     /** "10 min": the calls stop and start again in ten minutes. It works twice. */
@@ -112,7 +118,7 @@ object Rules {
             stepId = item.stepId,
             movedFrom = item.id,
             stop = item.stop,
-            parts = if (smaller) Routine.fit(item.parts, minutes) else item.parts,
+            parts = Routine.fresh(item.parts).let { if (smaller) Routine.fit(it, minutes) else it },
             bigDay = item.bigDay,
         )
         return Move(item.copy(state = State.MOVED, reason = reason, answeredAt = now, pausedAt = null, callAt = null), copy)
@@ -125,7 +131,7 @@ object Rules {
         return item.copy(
             state = if (running) State.RUNNING else State.OPEN,
             pausedAt = if (running) item.answeredAt else null,
-            answeredAt = null, tookMinutes = null, reason = null, movedTo = null,
+            answeredAt = null, tookMinutes = null, reason = null, movedTo = null, parts = if (running) item.parts else Routine.fresh(item.parts),
         )
     }
 

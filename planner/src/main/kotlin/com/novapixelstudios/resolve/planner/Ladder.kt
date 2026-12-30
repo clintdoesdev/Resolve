@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit
 
 /** One step on the alert ladder. */
 enum class Stage {
-    WAKE, HEADS_UP, CALL, CALL_AGAIN, THIRD_CALL, FULL_ALARM, REMINDER, TIME_UP, SAVE, CLOSE_DAY, TEST;
+    WAKE, HEADS_UP, CALL, CALL_AGAIN, THIRD_CALL, FULL_ALARM, REMINDER, NEXT_PART, TIME_UP, SAVE, CLOSE_DAY, TEST;
 
     /** These take over the screen. */
     val takesOver: Boolean get() = this == FULL_ALARM || this == WAKE || this == TEST
@@ -95,6 +95,13 @@ class Ladder(private val hours: Hours, private val wakeAlarm: Boolean = false) {
         val late = ChronoUnit.MINUTES.between(endsAt, now)
         val at = endsAt.plusMinutes((late / REMIND + 1) * REMIND)
         return if (at < closing(item)) ring(item, Stage.TIME_UP, at, day) else null
+    }
+
+    /** Says that the next part of a routine begins. The end of the last one is [timeUp]. */
+    fun nextPart(item: Item, nowMs: Long, localAt: (Long) -> LocalDateTime, day: Day? = null): Ring? {
+        if (item.state != State.RUNNING || item.paused) return null
+        val spot = item.spot(nowMs)?.takeIf { it.index < item.parts.lastIndex } ?: return null
+        return ring(item, Stage.NEXT_PART, localAt(nowMs + spot.leftMs), day)
     }
 
     /** At closing time, then every half hour while awake, until nothing is open. */

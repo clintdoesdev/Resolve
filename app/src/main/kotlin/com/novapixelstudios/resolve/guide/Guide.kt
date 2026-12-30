@@ -139,6 +139,9 @@ class Guide(private val shell: Shell) {
         val Answering = Tip("answers", "One answer for each thing", "Done, moved or dropped. Nothing is left hanging, and a move is never held against you.")
         val Sliding = Tip(null, "Slide to look back", "Every link is a day you closed. A rest day keeps the chain, and every seven days earn a spare link that holds it when you miss one.")
         val Weeks = Tip("weeks", "What a number costs", "Slide a number and see what it takes out of a week. Your steps change with it, and nothing counts until you sign.")
+        val Parts = Tip("clock", "One thing after another", "The ring is the thing you are in now. The marks around it are all of them, and it goes on to the next one by itself.")
+        val Hours = Tip(null, "Go around the day", "Slide along the marks. Each one is an hour, and it is longer the more of what you planned there got done.")
+        val Near = Tip(null, "The nearer, the bigger", "Tap a small glass to bring it to the front. The work before it goes on days that have room.")
         val Pacing = Tip("ways", "Three honest ways out", "Do more, take longer or aim lower. Pick one and your plan changes with it.")
     }
 }

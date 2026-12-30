@@ -99,7 +99,7 @@ class SettingsStore(context: Context) {
             light = prefs.getInt("light", 0).takeIf { it in 1..4 },
             jar = Jar(
                 on = prefs.getBoolean("jarOn", false), each = prefs.getInt("jarEach", base.jar.each), currency = prefs.getString("jarCurrency", null) ?: base.jar.currency,
-                to = prefs.getString("jarTo", null).orEmpty(), since = prefs.getLong("jarSince", -1).takeIf { it >= 0 }?.let(::dateOf),
+                to = prefs.getString("jarTo", null).orEmpty(), since = prefs.getLong("jarSince", -1).takeIf { it >= 0 },
             ),
             stopCode = prefs.getString("stopCode", null),
         )
@@ -131,7 +131,7 @@ class SettingsStore(context: Context) {
         putInt("jarEach", s.jar.each)
         putString("jarCurrency", s.jar.currency)
         putString("jarTo", s.jar.to)
-        putLong("jarSince", s.jar.since?.toEpochDay() ?: -1)
+        putLong("jarSince", s.jar.since ?: -1)
         putString("stopCode", s.stopCode)
     }
 }
@@ -149,11 +149,11 @@ internal data class SettingsRow(
 internal fun Settings.row() = SettingsRow(
     hours.wake.minuteOfDay, hours.sleep.minuteOfDay, hours.close.minuteOfDay, hours.restDays.toBits(), freeMinutes,
     theme.name, sound, vibrate, name, wakeAlarm, plainAlarm,
-    eveningSave, light, stopCode, jar.on, jar.each, jar.currency, jar.to, jar.since?.toEpochDay(),
+    eveningSave, light, stopCode, jar.on, jar.each, jar.currency, jar.to, jar.since,
 )
 
 internal fun SettingsRow.over(s: Settings) = s.copy(
     hours = Hours(timeOf(wake), timeOf(sleep), timeOf(close), daysOf(restDays)), freeMinutes = freeMinutes, theme = named(theme, Theme.DARK),
     sound = sound, vibrate = vibrate, name = name, wakeAlarm = wakeAlarm, plainAlarm = plainAlarm, welcomed = true,
-    eveningSave = eveningSave, light = light, stopCode = stopCode, jar = Jar(jarOn, jarEach, jarCurrency, jarTo, jarSince?.let(::dateOf)),
+    eveningSave = eveningSave, light = light, stopCode = stopCode, jar = Jar(jarOn, jarEach, jarCurrency, jarTo, jarSince),
 )

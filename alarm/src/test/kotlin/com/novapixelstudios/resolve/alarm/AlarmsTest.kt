@@ -11,15 +11,23 @@ import android.content.Intent
 import android.database.sqlite.SQLiteFullException
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
+import com.novapixelstudios.resolve.data.Backups
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.PlanFile
 import com.novapixelstudios.resolve.data.SettingsStore
 import com.novapixelstudios.resolve.data.Store
+import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.Level
+import com.novapixelstudios.resolve.planner.Part
+import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Stop
+import com.novapixelstudios.resolve.planner.Target
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -290,6 +298,63 @@ class AlarmsTest {
         alarms.start(item.id)
         assertEquals(1, notices.allNotifications.size, "the call is gone and the timer is there")
         assertTrue(notices.allNotifications.single().extras.getBoolean("android.showChronometer"))
+    }
+
+    @Test
+    fun `an alarm with a tougher stop is not ended from its notification`() = runBlocking<Unit> {
+        val (item) = day(study.copy(stop = Stop.STEPS))
+        val saved = alarms.saved()
+        fun start(stage: Stage) = shadowOf(alarms.notices.of(Ring(item.id, stage, now.time), saved)!!.third.actions.first { it.title == "Start" }.actionIntent)
+        at(9)
+        assertTrue(start(Stage.CALL).isBroadcast, "a call is started right there")
+        at(9, 6)
+        assertTrue(start(Stage.FULL_ALARM).isActivity)
+        assertEquals("alarm", start(Stage.FULL_ALARM).savedIntent.action)
+    }
+
+    @Test
+    fun `a routine says when the next part begins, and only the last one ends it`() = runBlocking<Unit> {
+        val parts = listOf(Part("Water and stretch", 5), Part("Read ten pages", 10), Part("Shower", 5))
+        val (item) = day(Item(day = tuesday, title = "Morning", start = LocalTime.of(9, 0), minutes = 20, parts = parts))
+        fun due() = waiting().filter { it.first != Stage.CLOSE_DAY }
+        fun shown() = notices.allNotifications.single()
+        at(9)
+        alarms.start(item.id)
+        assertEquals(listOf(Stage.NEXT_PART to LocalTime.of(9, 5), Stage.TIME_UP to LocalTime.of(9, 20)), due())
+        assertEquals("Water and stretch", shown().extras.getCharSequence("android.title").toString())
+        assertEquals(listOf("Next", "Pause"), shown().actions.map { it.title.toString() })
+        at(9, 5)
+        ring()
+        assertEquals("Read ten pages", shown().extras.getCharSequence("android.title").toString())
+        assertEquals(listOf(Stage.NEXT_PART to LocalTime.of(9, 15), Stage.TIME_UP to LocalTime.of(9, 20)), due())
+        // Three minutes were enough this time, so everything after it comes earlier.
+        at(9, 8)
+        alarms.nextPart(item.id)
+        assertEquals("Shower", shown().extras.getCharSequence("android.title").toString())
+        assertEquals("Done", shown().actions.first().title.toString())
+        assertEquals(listOf(Stage.TIME_UP to LocalTime.of(9, 13)), due())
+    }
+
+    @Test
+    fun `the last round of an alarm has the voice of its owner`() = runBlocking<Unit> {
+        val file = java.io.File(Backups.voiceFolder(context).apply { mkdirs() }, "why.m4a").apply { writeText("voice") }
+        val target = store.plant(
+            Goal(title = "New portfolio", year = 2027, voice = file.name),
+            Target(goalId = 0, title = "Four", amount = 4.0, unit = "case studies", quarter = Quarter(2027, 1), start = tuesday, end = LocalDate.of(2027, 3, 31)),
+            Step(title = "Case study", days = setOf(tuesday.dayOfWeek), from = tuesday),
+        )
+        val step = store.steps().first().single { it.targetId == target }
+        val (item) = day(study.copy(stepId = step.id))
+        fun voice(round: Int, stage: Stage = Stage.FULL_ALARM) = alarms.voiceFor(Ring(item.id, stage, now.time, round = round), alarms.saved())
+        assertEquals(file, voice(Ladder.ROUNDS))
+        assertNull(voice(1), "the first rounds are the alarm alone")
+        assertNull(voice(Ladder.ROUNDS, Stage.CALL_AGAIN))
+        // It is personal, so it stays behind the lock until the phone was unlocked once.
+        unlocked(false)
+        assertNull(voice(Ladder.ROUNDS))
+        unlocked(true)
+        file.delete()
+        assertNull(voice(Ladder.ROUNDS))
     }
 
     @Test

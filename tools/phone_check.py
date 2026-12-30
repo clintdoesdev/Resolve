@@ -4,8 +4,8 @@
     python3 tools/phone_check.py resolve-preview.apk --out pictures
 
 It wipes the preview app first, then goes through the first start, the tips, adding an item, signing the day, a call with
-the screen off, the timer, the streak, the full alarm over the lock screen, the same with battery use set to Restricted, a
-restart, and on an emulator the midnight between two years. It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
+the screen off, the timer, the streak, a routine, the camera, the microphone, the full alarm over the lock screen, the same
+with battery use set to Restricted, a restart, and on an emulator the midnight between two years. It fails when something is missing or crashes. The preview app is separate from the real one, so nothing of yours is touched.
 
 An emulator gets a PIN on its lock screen, so the full alarm has to come over a real lock. After the restart a must has to
 call and then ring in full before anyone has unlocked the phone, and be started from there. On your own phone, set the
@@ -175,6 +175,28 @@ class Phone:
 
     def key(self, code):
         sh(f"input keyevent {code}")
+
+    def put_keyboard_away(self):
+        """Back closes the keyboard when there is one, and the page when there is none."""
+        if "mInputShown=true" in sh("dumpsys input_method"):
+            self.key(4)
+            time.sleep(1.5)
+
+    def scroll_to(self, words):
+        for _ in range(6):
+            hit = self.look(words)
+            # The big button at the bottom lies over the last rows.
+            if hit and hit[2][3] < self.h * .86:
+                return hit
+            sh(f"input swipe {self.w // 2} {int(self.h * .62)} {self.w // 2} {int(self.h * .36)} 400")
+            time.sleep(1)
+        raise Failed(f"“{words}” is not on this page")
+
+    def hold(self, words, seconds):
+        x1, y1, x2, y2 = self.see(words)[2]
+        x, y = (x1 + x2) // 2, (y1 + y2) // 2
+        sh(f"input swipe {x} {y} {x} {y} {int(seconds * 1000)}")
+        time.sleep(1)
 
     def clock(self):
         return dt.datetime.strptime(sh("date +%Y-%m-%dT%H:%M:%S").strip(), "%Y-%m-%dT%H:%M:%S")
@@ -392,6 +414,99 @@ def check(phone, apk, restart):
     phone.shot("activity")
     phone.key(4)
     phone.key(4)
+
+    step("a routine")
+    phone.tap("Add something")
+    time.sleep(1.5)
+    phone.type("Morning today")
+    phone.put_keyboard_away()
+    phone.scroll_to("Parts")
+    phone.tap("Parts")
+    phone.see("One thing after another")
+    time.sleep(1)
+    sh("input text 'Water%s2'")
+    phone.key(66)
+    sh("input text 'Read%s3'")
+    phone.see("Use them, 5 min")
+    phone.shot("parts")
+    phone.tap("Use them, 5 min")
+    phone.tap("Add to today")
+    phone.see("Morning")
+    phone.tap("Start")
+    phone.see("The marks around it")
+    phone.shot("tip-parts")
+    phone.tap("Got it")
+    phone.see("1 of 2")
+    phone.shot("the-first-part")
+    if "Water" not in sh("dumpsys notification --noredact"):
+        raise Failed("The notification does not say which part is on")
+    phone.tap("Next: read")
+    phone.see("2 of 2")
+    phone.shot("the-last-part")
+    phone.tap("Done")
+    phone.see("Resolved")
+    phone.key(4)
+
+    step("alarms that want a code or a photo")
+    sh(f"pm grant {APP} android.permission.CAMERA")
+    phone.tap("Add something")
+    time.sleep(1.5)
+    phone.type("Run today")
+    phone.put_keyboard_away()
+    phone.tap("Relentless")
+    phone.scroll_to("How it stops")
+    phone.tap("How it stops")
+    phone.tap("Scan a code")
+    seen = phone.any_of("Point it at a code", "The camera does not open")
+    time.sleep(3)
+    phone.shot("your-code")
+    print("   the camera opens" if seen != "The camera does not open" and not phone.look("The camera does not open") else "   this emulator has no camera that opens")
+    phone.tap("Make one to print")
+    phone.see("Send the picture")
+    phone.shot("a-code-to-print")
+    phone.key(4)
+    phone.see("How it stops")
+    phone.tap("Take a photo")
+    phone.tap("Try it")
+    phone.see("This is how it ends")
+    time.sleep(3)
+    phone.shot("a-photo-to-stop-it")
+    if phone.look("Take the photo"):
+        phone.tap("Take the photo")
+    print("  ", phone.any_of("Kept. Now begin", "so a swipe will do"))
+    phone.pull("Swipe up to end it", after=2)
+    phone.see("How it stops")
+    phone.tap("Done")
+    phone.tap("Close")
+    phone.see("Nothing left")
+
+    step("why it matters, in your own voice")
+    sh(f"pm grant {APP} android.permission.RECORD_AUDIO")
+    phone.tap("Goals")
+    phone.tap("Set your first goal")
+    time.sleep(1.5)
+    phone.type("Read more")
+    phone.tap("How many")
+    sh("input text 6")
+    phone.tap("Of what")
+    sh("input text books")
+    phone.see("Six books by")
+    phone.shot("a-goal")
+    phone.tap("Set the goal")
+    phone.scroll_to("Say why it matters")
+    phone.tap("Say why it matters")
+    phone.see("Hold the glass and talk")
+    time.sleep(1.5)
+    phone.hold("Record", 2.5)
+    phone.see("You said why")
+    phone.shot("you-said-why")
+    phone.tap("Hear it")
+    time.sleep(.6)
+    phone.shot("hearing-it")
+    phone.see("Hear it")
+    phone.key(4)
+    phone.key(4)
+    phone.tap("Today")
 
     step("the full alarm over the lock screen")
     phone.tap("Alarm check")

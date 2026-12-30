@@ -147,6 +147,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         item
     }
 
+    /** On to the next part of a routine, before the time of this one is over. */
+    suspend fun nextPart(id: Long) = write { t.update(Rules.nextPart(need(id), now.ms()).row()) }
+
     suspend fun pause(id: Long) = write { t.update(Rules.pause(need(id), now.ms()).row()) }
     suspend fun extend(id: Long, minutes: Int = 15) = write {
         t.update(Rules.extend(need(id), minutes).row())
@@ -214,6 +217,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         t.put(proof.row())
         count(need(proof.itemId), proof.number)
     }
+
+    /** Keeps the photo that ended an alarm. The item is only beginning then, so nothing is counted yet. */
+    suspend fun keepPhoto(id: Long, photo: String) = write { t.put((t.allProofs().firstOrNull { it.itemId == id }?.model() ?: Proof(id)).copy(photo = photo).row()) }
 
     /** Adds what a done item is worth to its target. */
     private suspend fun count(item: Item, number: Double?) {
@@ -512,6 +518,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         val done = t.allSums().firstOrNull { it.targetId == target.id }?.total ?: 0.0
         return "${goal.title}, ${Say.number(done)} of ${Say.number(target.amount)} done"
     }
+
+    /** The file with the voice that belongs to an item, when its goal has one. */
+    suspend fun voiceOf(item: Item): String? = item.stepId?.let { t.step(it) }?.targetId?.let { t.target(it) }?.let { t.goal(it.goalId) }?.voice
 
     /** Writes a ring in the alarm log: when it was due, and when it really rang. */
     suspend fun log(ring: Ring, title: String, rang: Long) = log(RingRow(0, ring.itemId, title, ring.stage.name, ring.round, ring.loud, now.msAt(ring.at), rang))

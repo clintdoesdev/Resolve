@@ -47,6 +47,7 @@ import com.novapixelstudios.resolve.design.Type
 import com.novapixelstudios.resolve.design.press
 import com.novapixelstudios.resolve.design.surface
 import com.novapixelstudios.resolve.design.type
+import com.novapixelstudios.resolve.planner.BestHours
 import com.novapixelstudios.resolve.planner.DayEnd
 import com.novapixelstudios.resolve.planner.Honest
 import com.novapixelstudios.resolve.planner.Quarter
@@ -125,6 +126,9 @@ fun InsightsPage() {
                 shell.act { shell.store.save(step.copy(minutes = fit)); shell.tick(); shell.say("${step.title} gets ${Say.minutes(fit)} now") }
             }
         }
+        val past by remember(today) { shell.store.items(today.minusDays(HOURS_BACK), today) }.live(emptyList())
+        val best = remember(past) { windowSaid(BestHours.of(past, shell.graph.now::localAt)) }
+        GoRow(Icons.Clock, "Best hours", if (best != null) "You finish most $best" else "When you really finish things") { shell.nav.go(Route.BestHours) }
         val year = remember(shell.history) { shell.history.total(LocalDate.of(today.year, 1, 1), today) }
         if (year.active > 0) GoRow(Icons.Grid, if (year.active == 1) "1 active day" else "${year.active} active days", "Every day of the year as a light") { shell.nav.go(Route.Activity) }
         val monday = weekStart(today)

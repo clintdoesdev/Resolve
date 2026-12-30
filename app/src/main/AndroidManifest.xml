@@ -6,6 +6,15 @@
     <!-- Copies musts to the phone's own Clock app, when that is switched on in Settings. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
+    <!-- To record why a goal matters, and for alarms that end with a code or a photo. Both are asked for when they are used, and never needed for anything else. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />

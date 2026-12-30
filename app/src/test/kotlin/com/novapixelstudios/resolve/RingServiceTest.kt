@@ -9,13 +9,21 @@ import android.os.Looper
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.alarm.RingService
+import com.novapixelstudios.resolve.data.Backups
+import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.Level
+import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Reason
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.widgets.Widgets
+import java.io.File
+import java.time.Duration
 import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -35,6 +43,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAppWidgetManager
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 /** Before the first unlock Android answers a question about widgets with an error, and so does this one. */
 @Implements(AppWidgetManager::class)
@@ -159,6 +169,37 @@ class RingServiceTest {
         soon()
         open()
         assertEquals(RingService::class.java.name, shadowOf(app).nextStartedService.component?.className)
+    }
+
+    @Test fun `an alarm that has gone quiet can be opened without ringing again`() {
+        val page = AppDoors(app).alarm(Ring(study, Stage.FULL_ALARM, app.now.time.minusMinutes(3)))
+        Robolectric.buildActivity(AlarmActivity::class.java, page).use { it.create() }
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test fun `in the last round the owner speaks between the rings`() {
+        val file = File(Backups.voiceFolder(app).apply { mkdirs() }, "why.m4a").apply { writeText("voice") }
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(15_000, 0))
+        runBlocking {
+            val store = app.graph.store
+            val target = store.plant(
+                Goal(title = "New portfolio", year = 2027, voice = file.name),
+                Target(goalId = 0, title = "Four", amount = 4.0, unit = "case studies", quarter = Quarter(2027, 1), start = today, end = today.plusDays(40)),
+                Step(title = "Case study", days = setOf(today.dayOfWeek), from = today),
+            )
+            store.edit(store.item(study).first()!!.copy(stepId = store.steps().first().single { it.targetId == target }.id))
+        }
+        fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        fun now() = app.graph.alarms.ringing.value!!.let { it.count to it.speaks }
+        service.get().onStartCommand(RingService.intent(app, Ring(study, Stage.FULL_ALARM, app.now.time, round = Ladder.ROUNDS)), 0, 1)
+        assertEquals(0 to false, now())
+        wait(Ladder.RING_MS + 700)
+        assertEquals(0 to true, now())
+        // It is longer than the usual rest, and nothing cuts it off.
+        wait(Ladder.REST_MS + 2000)
+        assertEquals(0 to true, now())
+        wait(4000)
+        assertEquals(1 to false, now())
     }
 
     @Test fun `something answered a moment ago does not ring`() {

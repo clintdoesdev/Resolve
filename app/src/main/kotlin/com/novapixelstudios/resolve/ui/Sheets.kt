@@ -116,6 +116,7 @@ fun ItemSheet(item: Item, onClose: () -> Unit) {
                 }
                 Pill("Done", Modifier.weight(1f), Icons.Check, color = LocalLook.current.card2, ink = LocalLook.current.ink) { onClose(); shell.finish(item) }
             }
+            if (shell.offersTwo(item)) SoftPill("Just do two minutes of it", Modifier.fillMaxWidth(), Icons.Hourglass) { onClose(); shell.tick(); shell.nav.go(Route.Two(item.id)) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             SoftPill("Change", Modifier.weight(1f), Icons.Pencil) { onClose(); shell.nav.go(Route.Add(item = item.id)) }

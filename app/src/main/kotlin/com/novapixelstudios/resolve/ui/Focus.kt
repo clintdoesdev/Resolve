@@ -24,16 +24,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Route
+import com.novapixelstudios.resolve.design.Feeling
+import com.novapixelstudios.resolve.design.Haptics
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.LensDriver
 import com.novapixelstudios.resolve.design.LocalLook
@@ -52,7 +56,10 @@ import com.novapixelstudios.resolve.guide.spot
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Say
+import com.novapixelstudios.resolve.planner.Spot
 import com.novapixelstudios.resolve.planner.State
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.delay
 
 /** Where the middle of the timer sits, in parts of the screen. */
@@ -84,15 +91,21 @@ fun FocusPage(id: Long) {
         onMove = { shell.nav.go(Route.Answer(item = id)) },
         onPause = { shell.tick(); shell.act { if (it?.paused == true) shell.store.start(id) else shell.store.pause(id) } },
         onMore = { shell.tick(); shell.act { shell.store.extend(id) } },
+        onNext = { shell.haptics.play(Feeling.PASS); shell.act { shell.store.nextPart(id) } },
         onDone = { it?.let(shell::finishFocus) },
     )
-    FirstTime("focus", Guide.Timing, ready = it?.state == State.RUNNING)
+    if (it?.parts.orEmpty().isEmpty()) FirstTime("focus", Guide.Timing, ready = it?.state == State.RUNNING) else FirstTime("parts", Guide.Parts, ready = it?.state == State.RUNNING)
 }
 
-internal fun part(item: Item, ms: Long): Float = if (item.plannedMs <= 0) 0f else (item.leftMs(ms).toFloat() / item.plannedMs).coerceIn(0f, 1f)
+/** How much of the time is left. In a routine that is the time of the part that is on. */
+internal fun part(item: Item, ms: Long): Float = when {
+    item.parts.isNotEmpty() -> item.spot(ms)?.let { 1 - it.passed } ?: 0f
+    item.plannedMs <= 0 -> 0f
+    else -> (item.leftMs(ms).toFloat() / item.plannedMs).coerceIn(0f, 1f)
+}
 
 @Composable
-fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onDone: () -> Unit) {
+fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onNext: () -> Unit, onDone: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         // On a charger it is a clock on the desk. Otherwise the screen may sleep: the timer goes on on the lock screen.
@@ -112,14 +125,34 @@ fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> U
             Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp + bottomInset()),
             Arrangement.spacedBy(22.dp), Alignment.CenterHorizontally,
         ) {
-            if (line != null) Small(line, size = 15, align = TextAlign.Center)
+            val spot = if (item.parts.isEmpty()) null else rememberSpot(item)
+            val next = spot?.let { item.parts.getOrNull(it.index + 1) }
+            // On its side there is no room for it, and the glass says the most important thing already.
+            if (LocalWindowInfo.current.containerDpSize.height < 480.dp) Unit else if (item.parts.isNotEmpty()) Small(
+                if (spot == null) "That was all of it" else "${spot.index + 1} of ${item.parts.size}" + if (next == null) ", the last one" else "", size = 15, align = TextAlign.Center,
+            ) else if (line != null) Small(line, size = 15, align = TextAlign.Center)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 RoundButton(if (item.paused) Icons.Play else Icons.Pause, if (item.paused) "Go on" else "Pause", size = 66.dp, iconSize = 24.dp, onClick = onPause)
-                Pill("Done", Modifier.weight(1f), Icons.Check, height = 66.dp, style = type(18, 560, 1.2f), onClick = onDone)
-                Box(Modifier.press("Add 15 minutes", onClick = onMore).size(66.dp).surface(CircleShape), Alignment.Center) { Txt("+15", type(17, 530, figures = true)) }
+                if (next != null) Pill("Next: ${next.title.replaceFirstChar { it.lowercase() }}", Modifier.weight(1f), Icons.Skip, height = 66.dp, style = type(17, 560, 1.2f), onClick = onNext)
+                else Pill("Done", Modifier.weight(1f), Icons.Check, height = 66.dp, style = type(18, 560, 1.2f), onClick = onDone)
+                if (item.parts.isEmpty()) Box(Modifier.press("Add 15 minutes", onClick = onMore).size(66.dp).surface(CircleShape), Alignment.Center) { Txt("+15", type(17, 530, figures = true)) }
             }
         }
     }
+}
+
+/** The part of a routine that is on. It is looked up again when the time of this one is over. */
+@Composable
+private fun rememberSpot(item: Item): Spot? {
+    val now = LocalClock.current
+    var spot by remember(item) { mutableStateOf(item.spot(now.ms())) }
+    LaunchedEffect(item) {
+        while (item.state == State.RUNNING && !item.paused) {
+            val on = item.spot(now.ms()).also { spot = it } ?: break
+            delay(on.leftMs + 30)
+        }
+    }
+    return spot
 }
 
 /** "16:00 to 17:00": from when it was started to when the time is up. */
@@ -135,12 +168,12 @@ val LocalClock = androidx.compose.runtime.staticCompositionLocalOf { com.novapix
 fun FocusOnTop(id: Long) {
     val shell = LocalShell.current
     val item by remember(id) { shell.store.item(id) }.live(null)
-    FocusClock(item, shell.glass, shell.finishing, Modifier.spot("clock"))
+    FocusClock(item, shell.glass, shell.finishing, Modifier.spot("clock"), shell.haptics)
 }
 
 /** The clock over the lens. It counts by itself and keeps the ring in step. */
 @Composable
-fun FocusClock(item: Item?, glass: LensDriver, done: Boolean, modifier: Modifier = Modifier) {
+fun FocusClock(item: Item?, glass: LensDriver, done: Boolean, modifier: Modifier = Modifier, haptics: Haptics? = null) {
     val look = LocalLook.current
     val now = LocalClock.current
     var ms by remember { mutableLongStateOf(now.ms()) }
@@ -152,19 +185,30 @@ fun FocusClock(item: Item?, glass: LensDriver, done: Boolean, modifier: Modifier
         }
     }
     if (item == null) return
-    val left = (item.leftMs(ms) + 999) / 1000
+    val spot = item.spot(ms)
+    val left = ((spot?.leftMs ?: item.leftMs(ms)) + 999) / 1000
+    // The next part begins with a push, so nobody has to look at the clock for it.
+    var before by remember(item.id) { mutableStateOf(spot?.index) }
+    LaunchedEffect(spot?.index) {
+        if (spot != null && before != null && before != spot.index) { glass.shake(.045f); haptics?.play(Feeling.LAND) }
+        before = spot?.index
+    }
     val said = Say.minutes(((left + 59) / 60).toInt())
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         val r = glass.timerRadius
+        if (item.parts.isNotEmpty() && !done) Box(Modifier.offset(y = (glass.height * MIDDLE - r - 26).dp).clearAndSetSemantics { }) { PartsRing(item, ms, r) }
         Box(
-            Modifier.offset(y = (glass.height * MIDDLE - r).dp).size((r * 2).dp).then(modifier).clearAndSetSemantics { contentDescription = if (done) "Done" else if (item.paused) "Paused, $said left" else "$said left" },
+            Modifier.offset(y = (glass.height * MIDDLE - r).dp).size((r * 2).dp).then(modifier).clearAndSetSemantics { contentDescription = if (done) "Done" else (spot?.let { "${item.parts[it.index].title}, " } ?: "") + if (item.paused) "Paused, $said left" else "$said left" },
             Alignment.Center,
         ) {
             AnimatedContent(done, transitionSpec = { fadeIn(androidx.compose.animation.core.tween(500, 160)) togetherWith fadeOut(androidx.compose.animation.core.tween(160)) }, label = "clock") { over ->
                 if (over) Txt("Done", type(46, 450, 1f, -.03f)) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val text = if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%02d:%02d".format(left / 60, left % 60)
-                    Txt(text, type(if (left >= 3600) 48 else 62, 300, 1f, -.045f, figures = true), color = if (item.paused) look.ink2 else look.ink)
-                    if (left == 0L) Small("Time is up", size = 15) else if (item.paused) Small("Paused", size = 15)
+                    // The glass gets smaller on a phone that lies on its side, and the words go with it.
+                    val size = min(r / 140, 1f)
+                    Txt(text, type(((if (left >= 3600) 48 else 62) * size).toInt(), 300, 1f, -.045f, figures = true).inGlass(), color = if (item.paused) look.ink2 else look.ink, lines = 1)
+                    val under = if (left == 0L) "Time is up" else if (item.paused) "Paused" else spot?.let { item.parts[it.index].title }
+                    if (under != null) Txt(under, type(max(11, (15 * size).toInt()), 450, 1.25f).inGlass(), Modifier.padding(top = 4.dp).widthIn(max = (r * 1.25f).dp), look.ink2, align = TextAlign.Center, lines = if (size < .8f) 1 else 2)
                 }
             }
         }

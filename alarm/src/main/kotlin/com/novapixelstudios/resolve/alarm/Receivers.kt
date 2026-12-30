@@ -48,6 +48,7 @@ class AnswerReceiver : BroadcastReceiver() {
                 LATER -> alarms.later(id)
                 DONE -> alarms.done(id)
                 MORE -> alarms.more(id)
+                NEXT -> alarms.nextPart(id)
                 PAUSE -> alarms.pause(id, true)
                 GO_ON -> alarms.pause(id, false)
             }
@@ -59,6 +60,7 @@ class AnswerReceiver : BroadcastReceiver() {
         const val LATER = "later"
         const val DONE = "done"
         const val MORE = "more"
+        const val NEXT = "next"
         const val PAUSE = "pause"
         const val GO_ON = "go-on"
         const val NOT_NOW = "not-now"

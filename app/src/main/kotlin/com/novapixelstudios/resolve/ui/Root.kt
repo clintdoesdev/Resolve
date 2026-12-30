@@ -68,6 +68,7 @@ import com.novapixelstudios.resolve.guide.PopUps
 import com.novapixelstudios.resolve.guide.spot
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Quarter
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.route
 import kotlinx.coroutines.delay
 
@@ -233,6 +234,14 @@ private fun PageOf(page: Route) = when (page) {
     is Route.CloseQuarter -> CloseQuarterPage(Quarter(page.year, page.quarter))
     is Route.PlanQuarter -> PlanQuarterPage(Quarter(page.year, page.quarter))
     Route.QuarterLight -> QuarterLightPage()
+    Route.BestHours -> BestHoursPage()
+    Route.Coins -> JarPage()
+    is Route.BigDays -> BigDaysPage(page.first)
+    is Route.BigDayForm -> BigDayFormPage(page.id)
+    is Route.Two -> TwoPage(page.item)
+    is Route.Voice -> VoicePage(page.goal)
+    Route.StopCode -> StopCodePage()
+    is Route.TryStop -> TryStopPage(Stop.entries.firstOrNull { it.name == page.stop } ?: Stop.SWIPE)
     Route.Record -> RecordPage()
     Route.Streak -> StreakPage()
     Route.Activity -> ActivityPage()

@@ -69,6 +69,20 @@ sealed interface Route : NavKey {
     @Serializable data class PlanQuarter(val year: Int, val quarter: Int) : Route
     @Serializable data object QuarterLight : Route
 
+    // the extras
+    @Serializable data object BestHours : Route
+    @Serializable data object Coins : Route
+    @Serializable data class BigDays(val first: Long? = null) : Route
+    @Serializable data class BigDayForm(val id: Long? = null) : Route
+
+    /** Two minutes of something that keeps being moved. */
+    @Serializable data class Two(val item: Long) : Route
+
+    /** Why a goal matters, in the user's own voice. */
+    @Serializable data class Voice(val goal: Long) : Route
+    @Serializable data object StopCode : Route
+    @Serializable data class TryStop(val stop: String) : Route
+
     // settings
     @Serializable data object Settings : Route
     @Serializable data object DayShape : Route
@@ -81,7 +95,7 @@ sealed interface Route : NavKey {
     /** These pages move the glass themselves. */
     val placesGlass: Boolean
         get() = when (this) {
-            Welcome, is Focus, is Resolved, Streak, is Milestones, Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign, is Turn, QuarterLight -> true
+            Welcome, is Focus, is Resolved, Streak, is Milestones, Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign, is Turn, QuarterLight, BestHours, Coins, is BigDays, is Two, is Voice, is TryStop -> true
             else -> false
         }
 

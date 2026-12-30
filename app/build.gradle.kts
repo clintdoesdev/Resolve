@@ -81,6 +81,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     implementation(libs.serialization.json)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(kotlin("test-junit"))

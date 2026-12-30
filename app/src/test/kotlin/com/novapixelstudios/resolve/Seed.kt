@@ -1,10 +1,18 @@
 package com.novapixelstudios.resolve
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import com.novapixelstudios.resolve.data.Backups
+import com.novapixelstudios.resolve.planner.BigDay
 import com.novapixelstudios.resolve.planner.Counts
 import com.novapixelstudios.resolve.planner.Feel
 import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Jar
 import com.novapixelstudios.resolve.planner.Level
+import com.novapixelstudios.resolve.planner.Part
 import com.novapixelstudios.resolve.planner.Proof
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Quarter
@@ -12,10 +20,15 @@ import com.novapixelstudios.resolve.planner.Reason
 import com.novapixelstudios.resolve.planner.SOMEDAY
 import com.novapixelstudios.resolve.planner.Step
 import com.novapixelstudios.resolve.planner.Target
+import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.util.DataSource
 
 /** The day from the design: Tuesday 9 February 2027 at 16:22, with three goals and five weeks behind it. */
 object Seed {
@@ -34,7 +47,7 @@ object Seed {
         val now = app.now
         val follow = store.changed
         store.changed = {}
-        graph.settings.update { it.copy(name = "Clint", welcomed = true, hours = it.hours.copy(restDays = setOf(DayOfWeek.SUNDAY)), seen = it.seen + setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak", "weeks")) }
+        graph.settings.update { it.copy(name = "Clint", welcomed = true, hours = it.hours.copy(restDays = setOf(DayOfWeek.SUNDAY)), seen = it.seen + setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak", "weeks", "parts", "hours", "big-days")) }
 
         now.time = start.atTime(5, 0)
         val q1 = Quarter(2027, 1)
@@ -192,6 +205,66 @@ object Seed {
         app.now.time = last.atTime(19, 48, 8)
         val zip = java.io.ByteArrayOutputStream().also { out -> java.util.zip.ZipOutputStream(out).use { it.putNextEntry(java.util.zip.ZipEntry("data.json")); it.write(text.toByteArray()); it.closeEntry() } }
         app.graph.backups.restore(zip.toByteArray().inputStream())
-        app.graph.settings.update { it.copy(seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak", "weeks")) }
+        app.graph.settings.update { it.copy(seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "streak", "weeks", "parts", "hours", "big-days")) }
+    }
+
+    /** Something for tomorrow, at an hour in which little gets done. After [year]. */
+    suspend fun badHour(app: TestApp): Long =
+        app.graph.store.add(Item(day = app.now.time.toLocalDate().plusDays(1), title = "Case study 4", start = LocalTime.of(14, 0), minutes = 60))
+
+    /** A jar that has been running for a while. */
+    suspend fun jar(app: TestApp) {
+        app.graph.settings.update { it.copy(jar = Jar(on = true, each = 1000, to = "my brother", since = 0)) }
+        val store = app.graph.store
+        for (i in 0..3) {
+            val id = store.add(Item(day = today.minusDays(3L + i), title = listOf("Read 30 pages", "Run 5 km", "Invoice for Tobi", "Call the bank")[i], start = LocalTime.of(9, 0), must = true))
+            store.drop(id, Reason.FORGOT)
+        }
+    }
+
+    /** A morning routine that has been running for seven minutes. */
+    suspend fun routine(app: TestApp): Long {
+        val store = app.graph.store
+        val parts = listOf(Part("Water and stretch", 5), Part("Read ten pages", 10), Part("Plan the first must", 5), Part("Shower, no phone", 5))
+        val id = store.add(Item(day = today, title = "Morning", start = LocalTime.of(16, 15), minutes = 25, parts = parts))
+        app.now.time = today.atTime(16, 15)
+        store.start(id)
+        app.now.time = today.atTime(16, 22)
+        return id
+    }
+
+    /** A call that keeps being moved, due now. */
+    suspend fun moved(app: TestApp): Long {
+        val store = app.graph.store
+        store.done(id(app, "Edit video script"))
+        return store.add(Item(day = today, title = "Call the bank", start = LocalTime.of(16, 20), minutes = 10, moves = 3))
+    }
+
+    /** A recording of seven seconds, as far as anyone can tell without playing it. */
+    suspend fun voice(app: TestApp) {
+        val file = File(Backups.voiceFolder(app).apply { mkdirs() }, "goal-1-1.m4a").apply { writeText("voice") }
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(7_400, 0))
+        app.graph.store.save(app.graph.store.goals().first().single { it.id == 1L }.copy(voice = file.name))
+    }
+
+    /** A phone that has a camera and a motion sensor, with the camera allowed. */
+    fun senses(app: TestApp) {
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        val sensors = shadowOf(app.getSystemService(SensorManager::class.java))
+        sensors.addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER))
+        app.graph.settings.update { it.copy(stopCode = "4006381333931") }
+    }
+
+    /** An exam, a launch, a race and a birthday. */
+    suspend fun bigDays(app: TestApp) {
+        val store = app.graph.store
+        val exam = store.save(BigDay(title = "Networks exam", date = today.plusDays(10), blocks = 6, minutes = 90))
+        store.save(BigDay(title = "Portfolio goes live", date = today.plusDays(48), blocks = 8, minutes = 120))
+        store.save(BigDay(title = "Half marathon", date = today.plusDays(117)))
+        store.save(BigDay(title = "Mum’s birthday", date = today.plusDays(201)))
+        for (i in 1..2) store.add(Item(day = today.plusDays(i * 2L), title = "Prepare: Networks exam", minutes = 90, bigDay = exam))
+        store.done(store.add(Item(day = today, title = "Prepare: Networks exam", minutes = 90, bigDay = exam)))
+        store.done(store.add(Item(day = today, title = "Prepare: Networks exam", minutes = 90, bigDay = exam)))
     }
 }

@@ -54,9 +54,11 @@ import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.MarkKind
 import com.novapixelstudios.resolve.planner.QuickAdd
+import com.novapixelstudios.resolve.planner.Routine
 import com.novapixelstudios.resolve.planner.SOMEDAY
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.planner.TargetState
 import com.novapixelstudios.resolve.planner.Typed
 import java.time.DayOfWeek
@@ -76,27 +78,33 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
     val typed = remember(text, quick) { if (old == null) quick.read(text) else Typed(text.trim()) }
 
     // What was set by hand wins over what the words say.
-    var handDate by remember { mutableStateOf<LocalDate?>(null) }
-    var handTime by remember { mutableStateOf<LocalTime?>(null) }
-    var noTime by remember { mutableStateOf(false) }
-    var handMinutes by remember { mutableStateOf<Int?>(null) }
-    var handLevel by remember { mutableStateOf<Level?>(null) }
-    var stepId by remember { mutableStateOf<Long?>(null) }
-    var every by remember { mutableStateOf<Set<DayOfWeek>>(emptySet()) }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var handDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var handTime by rememberSaveable { mutableStateOf<LocalTime?>(null) }
+    var noTime by rememberSaveable { mutableStateOf(false) }
+    var handMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var handLevel by rememberSaveable { mutableStateOf<Level?>(null) }
+    var stepId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var every by rememberSaveable { mutableStateOf<Set<DayOfWeek>>(emptySet()) }
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var parts by rememberSaveable(stateSaver = PartsSaver) { mutableStateOf(emptyList()) }
+    var filled by rememberSaveable { mutableStateOf(false) }
+    var stop by rememberSaveable { mutableStateOf(Stop.SWIPE) }
 
     LaunchedEffect(id) {
         if (id == null) return@LaunchedEffect
         val item = shell.store.item(id).first() ?: return@LaunchedEffect shell.nav.back()
         old = item
+        // Coming back from another page, what was changed here so far is still there.
+        if (filled) return@LaunchedEffect
+        filled = true
         text = item.title
-        handDate = item.day; handTime = item.start; noTime = item.start == null; handMinutes = item.minutes; handLevel = item.level; stepId = item.stepId
+        handDate = item.day; handTime = item.start; noTime = item.start == null; handMinutes = item.minutes; handLevel = item.level; stepId = item.stepId; parts = item.parts; stop = item.stop
     }
 
     val repeats = every.ifEmpty { typed.every }
     val date = handDate ?: typed.date ?: day ?: today
     val time = handTime ?: typed.time.takeUnless { noTime }
-    val minutes = handMinutes ?: typed.minutes ?: 30
+    val minutes = if (parts.isNotEmpty()) Routine.minutes(parts) else handMinutes ?: typed.minutes ?: 30
     val level = handLevel ?: if (typed.must) Level.RELENTLESS else Level.FIRM
     val passed = old == null && repeats.isEmpty() && date == today && time != null && time <= shell.now.toLocalTime()
     val signed = old?.let { remember(it.day) { shell.store.day(it.day) }.live(null).value?.signed } ?: false
@@ -112,18 +120,18 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         val before = old
         when {
             before != null -> {
-                shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId))
+                shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId, parts = parts, stop = stop))
                 shell.tick()
                 shell.say("Changed")
             }
             repeats.isNotEmpty() -> {
-                shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, level = level, from = if (date < today) today else date))
+                shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, level = level, parts = parts, stop = stop, from = if (date < today) today else date))
                 shell.tick()
                 shell.say("Repeats ${daysSaid(repeats)}")
             }
             else -> {
                 val open = shell.store.day(date).first().signed
-                val item = Item(day = date, title = title, start = time, minutes = minutes, level = level, stepId = stepId, must = level == Level.RELENTLESS && open && time != null)
+                val item = Item(day = date, title = title, start = time, minutes = minutes, level = level, stepId = stepId, must = level == Level.RELENTLESS && open && time != null, parts = parts, stop = stop)
                 shell.store.add(item)
                 shell.tick()
                 shell.say(if (date == SOMEDAY) "Kept for later" else "Added to ${Say.near(date, today)}${time?.let { ", ${Say.time(it)}" } ?: ""}")
@@ -174,12 +182,13 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
                 Label("How long")
                 Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
             }
-            SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes) { handMinutes = it; shell.haptics.play(com.novapixelstudios.resolve.design.Feeling.TICK) }
+            if (parts.isEmpty()) SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes) { handMinutes = it; shell.haptics.play(com.novapixelstudios.resolve.design.Feeling.TICK) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")
             Levels(level) { handLevel = it; shell.tick() }
             if (level == Level.RELENTLESS) Small("It rings until you act on the days you make it a must.", Modifier.padding(horizontal = 4.dp))
+            if (level == Level.RELENTLESS) StopField(stop) { sheet = "stop" }
         }
         if (id == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Repeat")
@@ -187,6 +196,7 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         }
         val aims = shell.aims.filter { it.target.state == TargetState.ACTIVE && it.steps.any { s -> !s.stopped && !s.finished } }
         if (aims.isNotEmpty() && repeats.isEmpty()) Field(Icons.Target, "Goal", Modifier.fillMaxWidth(), value = aim?.goal?.title ?: "None", arrow = true) { sheet = "goal" }
+        PartsField(parts) { sheet = "parts" }
         if (sheet == "goal") Sheet({ sheet = null }, "Which goal does it move?") {
             aims.forEach { a ->
                 Small(a.goal.title, Modifier.padding(start = 4.dp, top = 4.dp))
@@ -198,6 +208,8 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         }
     }
     when (sheet) {
+        "parts" -> PartsSheet(parts, onClose = { sheet = null }) { parts = it; shell.tick(); sheet = null }
+        "stop" -> StopSheet(stop, onClose = { sheet = null }) { stop = it }
         "date" -> DateSheet("When?", date.takeIf { it != SOMEDAY }, today, onClose = { sheet = null }, onNone = { handDate = SOMEDAY; handTime = null; noTime = true; sheet = null }) { handDate = it; sheet = null }
         "time" -> TimeSheet("When do you start?", time, onClose = { sheet = null }, onNone = { handTime = null; noTime = true; sheet = null }) { handTime = it; noTime = false; sheet = null }
     }

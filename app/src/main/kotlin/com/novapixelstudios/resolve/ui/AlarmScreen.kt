@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novapixelstudios.resolve.Graph
 import com.novapixelstudios.resolve.Route
+import com.novapixelstudios.resolve.alarm.Ringing
 import com.novapixelstudios.resolve.design.Backdrop
 import com.novapixelstudios.resolve.design.Feeling
 import com.novapixelstudios.resolve.design.Icons
@@ -56,7 +58,9 @@ import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.route
+import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -84,8 +88,15 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     val ringing by alarms.ringing.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf(graph.now.local()) }
 
+    // A tougher stop is only for the full alarm. Before the first unlock nothing could be kept, so then it is a swipe.
+    val context = LocalContext.current
+    val stop = remember(ring) { if (ring.stage == Stage.FULL_ALARM && graph.unlocked) item?.stop?.orSwipe(context, settings.stopCode) ?: Stop.SWIPE else Stop.SWIPE }
+    // Once it is open it stays open, also when the next round begins before the glass is pulled.
+    var open by remember(ring.itemId) { mutableStateOf(false) }
+    val shut = stop != Stop.SWIPE && !open
+
     LaunchedEffect(Unit) { glass.run() }
-    LaunchedEffect(ring) { if (!started) glass.alarm() }
+    LaunchedEffect(ring, shut) { if (!started) { if (shut) glass.waitBelow() else glass.alarm() } }
     LaunchedEffect(Unit) { while (true) { now = graph.now.local(); delay(1000 - graph.now.ms() % 1000) } }
     LaunchedEffect(ring.itemId) {
         val id = ring.itemId
@@ -115,6 +126,12 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
         scope.launch { alarms.done(id); delay(1700); onClose() }
     }
 
+    fun unlock(picture: ByteArray?) {
+        open = true
+        val id = ring.itemId
+        if (picture != null && id != null) scope.launch { keepPhoto(context, picture)?.let { graph.store.keepPhoto(id, it) } }
+    }
+
     CompositionLocalProvider(LocalClock provides graph.now) {
         BoxWithConstraints(Modifier.fillMaxSize().background(look.bg)) {
             glass.resize(maxWidth.value, maxHeight.value, bottomInset().value)
@@ -126,14 +143,24 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
                         onMove = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } },
                         onPause = { graph.haptics.play(Feeling.TICK); item?.let { i -> glass.pause(!i.paused); scope.launch { alarms.pause(i.id, !i.paused) } } },
                         onMore = { graph.haptics.play(Feeling.TICK); item?.let { i -> scope.launch { alarms.more(i.id) } } },
+                        onNext = { graph.haptics.play(Feeling.PASS); item?.let { i -> scope.launch { alarms.nextPart(i.id) } } },
                         onDone = { item?.let { finish(it.id) } },
-                    ) else Calling(ring, item, line, now, ringing != null, onSilence = { graph.haptics.play(Feeling.TICK); alarms.silence() }, onAnswer = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } })
+                    ) else {
+                        val silence = { graph.haptics.play(Feeling.TICK); alarms.silence() }
+                        val answer: () -> Unit = { ring.itemId?.let { onOpen(Route.Answer(item = it)) } }
+                        if (stop == Stop.SWIPE) Calling(ring, item, line, now, ringing, silence, answer)
+                        else LockedAlarm(
+                            "${Say.time(now.toLocalTime())}, ${lateSaid(item, now).lowercase()}", item?.title.orEmpty(), stop, settings.stopCode, open, graph.haptics, onOpen = ::unlock,
+                            end = { if (ringing != null) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = silence) },
+                            below = { Answers(answer) },
+                        )
+                    }
                 }
             }
-            if (started) FocusClock(item, glass, done)
+            if (started) FocusClock(item, glass, done, haptics = graph.haptics)
             else Dome(
-                when (ring.stage) { Stage.WAKE -> "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
-                glass, graph.haptics, strong = true,
+                if (shut) "Still locked" else when (ring.stage) { Stage.WAKE -> "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
+                glass, graph.haptics, strong = true, enabled = !shut,
             ) {
                 val id = ring.itemId
                 when {
@@ -146,17 +173,26 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     }
 }
 
+private fun lateSaid(item: Item?, now: LocalDateTime): String = if (item == null) "Alarm" else Ladder.lateBy(item, now).let { if (it < 1) "Now" else "${Say.minutes(it.toInt())} late" }
+
+/** A move or a drop is an answer too, however the alarm is locked. */
 @Composable
-private fun Calling(ring: Ring, item: Item?, line: String?, now: java.time.LocalDateTime, sounds: Boolean, onSilence: () -> Unit, onAnswer: () -> Unit) {
+private fun Answers(onAnswer: () -> Unit) {
+    SoftPill("Move", icon = Icons.ArrowRight, onClick = onAnswer)
+    SoftPill("Drop", icon = Icons.Close, onClick = onAnswer)
+}
+
+@Composable
+private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, ringing: Ringing?, onSilence: () -> Unit, onAnswer: () -> Unit) {
     val look = LocalLook.current
     val tag = when {
         ring.stage == Stage.WAKE -> "Good morning"
         ring.stage == Stage.TEST -> "Test"
-        item == null -> "Alarm"
-        else -> Ladder.lateBy(item, now).let { if (it < 1) "Now" else "${Say.minutes(it.toInt())} late" }
+        else -> lateSaid(item, now)
     }
     val title = item?.title ?: if (ring.stage == Stage.WAKE) "Sign the day" else "This is how it rings"
     val sub = when {
+        ringing?.speaks == true -> "This is you, on why it matters"
         item != null -> line ?: Say.minutes(item.minutes)
         ring.stage == Stage.WAKE -> "Pick your three before the day picks for you"
         else -> "A must rings like this until you act"
@@ -166,16 +202,13 @@ private fun Calling(ring: Ring, item: Item?, line: String?, now: java.time.Local
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Tag(tag, look.emberWash, look.emberInk, Modifier.align(Alignment.Center), height = 34.dp, size = 15)
-                if (sounds) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = onSilence)
+                if (ringing != null) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = onSilence)
             }
             Txt(Say.time(now.toLocalTime()), type(100, 250, 1f, -.055f, figures = true), Modifier.padding(top = high * .05f), lines = 1)
             Txt(title, type(33, 550, 1.1f, -.025f), Modifier.padding(top = 22.dp).widthIn(max = 320.dp).semantics { heading() }, align = TextAlign.Center, lines = 3)
             Small(sub, Modifier.padding(top = 12.dp).widthIn(max = 290.dp), size = 16, align = TextAlign.Center, lines = 2)
         }
-        if (item != null) Row(Modifier.align(Alignment.BottomCenter).offset(y = -(222.dp + bottomInset())), Arrangement.spacedBy(10.dp)) {
-            SoftPill("Move", icon = Icons.ArrowRight, onClick = onAnswer)
-            SoftPill("Drop", icon = Icons.Close, onClick = onAnswer)
-        }
+        if (item != null) Row(Modifier.align(Alignment.BottomCenter).offset(y = -(222.dp + bottomInset())), Arrangement.spacedBy(10.dp)) { Answers(onAnswer) }
         Box(Modifier.height(1.dp))
     }
 }

@@ -117,6 +117,7 @@ fun GoalPage(id: Long) {
                 }
             }
         }
+        if (active) GoRow(Icons.Mic, if (aim.goal.voice == null) "Say why it matters" else "You said why", "Your own voice, in the last round of an alarm") { shell.nav.go(Route.Voice(aim.goal.id)) }
         if (slipping) SoftPill("Add a step", Modifier.fillMaxWidth(), Icons.Plus) { shell.nav.go(Route.StepForm(target = id)) }
     }
     if (menu) MenuSheet(shell, aim) { menu = false }

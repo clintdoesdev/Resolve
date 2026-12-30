@@ -11,6 +11,9 @@ import android.os.Handler
 import com.novapixelstudios.resolve.design.Haptics
 import com.novapixelstudios.resolve.design.Sound
 import com.novapixelstudios.resolve.planner.Ladder
+import java.io.File
+import java.io.IOException
+import kotlin.math.max
 
 /** Plays on the alarm channel of the phone, which rings even when the phone is on silent. */
 internal class Ringer(private val context: Context) {
@@ -35,7 +38,7 @@ internal class Ringer(private val context: Context) {
     }
 
     /** One call: a phrase and a shake. */
-    fun call(sound: Sound, onEnd: () -> Unit) {
+    fun call(sound: Sound, gain: Float = 1f, onEnd: () -> Unit) {
         stop()
         sound.feel?.let(haptics::play)
         if (inCall) {
@@ -43,12 +46,15 @@ internal class Ringer(private val context: Context) {
             return
         }
         takeFocus()
-        play(sound, 1f)
+        play(sound, gain)
         later.postDelayed(onEnd, sound.ms + 200L)
     }
 
-    /** A round of the full alarm: six rings with a rest between them. The first is at half volume, the fourth at full. */
-    fun rounds(rings: Int, plain: Boolean, onRing: (Int) -> Unit, onEnd: () -> Unit) {
+    /**
+     * A round of the full alarm: six rings with a rest between them. The first is at half volume, the fourth at full. With a
+     * [voice], its owner speaks in the rests, and a rest is as long as that takes.
+     */
+    fun rounds(rings: Int, plain: Boolean, voice: File? = null, onRing: (Int) -> Unit, onVoice: (Int) -> Unit = {}, onEnd: () -> Unit) {
         stop()
         takeFocus()
         fun ring(i: Int) {
@@ -59,9 +65,30 @@ internal class Ringer(private val context: Context) {
             onRing(i)
             haptics.alarm(i, rings)
             if (!inCall) if (plain) playTone(Ladder.gain(i)) else play(Sound.ALARM_RING, Ladder.gain(i))
-            later.postDelayed({ silence(); if (i + 1 >= rings) onEnd() else later.postDelayed({ ring(i + 1) }, Ladder.REST_MS) }, Ladder.RING_MS + 600)
+            later.postDelayed({
+                silence()
+                val long = if (voice == null || inCall) null else speak(voice)
+                if (long != null) onVoice(i)
+                if (i + 1 >= rings) later.postDelayed(onEnd, long ?: 0) else later.postDelayed({ ring(i + 1) }, max(Ladder.REST_MS, (long ?: 0) + 700))
+            }, Ladder.RING_MS + 600)
         }
         ring(0)
+    }
+
+    /** Plays a recording and returns how long it is, or null when this phone can not play it. */
+    private fun speak(voice: File): Long? = try {
+        player = MediaPlayer().apply {
+            setAudioAttributes(attributes)
+            setDataSource(voice.path)
+            prepare()
+            start()
+        }
+        player!!.duration.toLong().coerceIn(0, LONGEST)
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        // Whatever is in the file, the next ring comes.
+        null
     }
 
     private fun play(sound: Sound, gain: Float) {
@@ -113,5 +140,10 @@ internal class Ringer(private val context: Context) {
         later.removeCallbacksAndMessages(null)
         silence()
         audio.abandonAudioFocusRequest(focus)
+    }
+
+    private companion object {
+        /** A recording is twenty seconds at most. */
+        const val LONGEST = 21_000L
     }
 }

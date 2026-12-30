@@ -29,7 +29,7 @@ data class Plan(
     val week: List<LinkKind?> = emptyList(),
 ) {
     /** What rings next for each item, and for the day itself. Worked out from scratch every time. */
-    fun next(now: LocalDateTime, localAt: (Long) -> LocalDateTime): List<Due> {
+    fun next(now: LocalDateTime, localAt: (Long) -> LocalDateTime, nowMs: Long? = null): List<Due> {
         val ladder = Ladder(hours, wakeAlarm)
         val dayOf = days.associateBy { it.date }
         val today = now.toLocalDate()
@@ -41,6 +41,7 @@ data class Plan(
                     else -> ladder.next(item, now, lastRings[item.id], day, day?.signedAt?.let(localAt))
                 }
                 if (ring != null) add(Due(ring, item))
+                if (nowMs != null) ladder.nextPart(item, nowMs, localAt, day)?.let { add(Due(it, item)) }
             }
             for (date in listOf(today.minusDays(1), today)) {
                 val day = dayOf[date] ?: continue

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.UserManager
 import android.util.Log
 import androidx.core.content.edit
+import com.novapixelstudios.resolve.data.Backups
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.PlanFile
 import com.novapixelstudios.resolve.data.RingRow
@@ -19,12 +20,14 @@ import com.novapixelstudios.resolve.data.Store
 import com.novapixelstudios.resolve.design.Light
 import com.novapixelstudios.resolve.planner.Due
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.Plan
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.RuleBroken
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +48,7 @@ interface Doors {
 }
 
 /** What is making a sound right now, and which ring of the round it is on. */
-data class Ringing(val ring: Ring, val count: Int = 0)
+data class Ringing(val ring: Ring, val count: Int = 0, /** While the voice of its owner plays. */ val speaks: Boolean = false)
 
 /**
  * Keeps the phone's alarms in step with the plan.
@@ -86,7 +89,7 @@ class Alarms(
         if (open) careful { replay() }
         one.withLock {
             val saved = (if (open) careful { refreshed() } else null) ?: file.read()
-            set(saved.plan.copy(lastRings = latest(saved.plan.lastRings)).next(now.local(), now::localAt))
+            set(saved.plan.copy(lastRings = latest(saved.plan.lastRings)).next(now.local(), now::localAt, now.ms()))
             notices.follow(saved, now.ms())
             if (isSettled(sounding.value?.ring, saved)) RingService.stop()
         }
@@ -109,7 +112,7 @@ class Alarms(
     internal fun isSettled(ring: Ring?, saved: SavedPlan): Boolean {
         val id = ring?.itemId ?: return false
         val item = saved.plan.item(id) ?: return true
-        return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP) || item.callAt?.isAfter(now.local()) == true
+        return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP && ring.stage != Stage.NEXT_PART) || item.callAt?.isAfter(now.local()) == true
     }
 
     /** Writes down what happened before the first unlock, with the times it happened at. */
@@ -140,8 +143,9 @@ class Alarms(
         val db = store()
         val plan = db.plan()
         val lines = plan.items.mapNotNull { item -> db.lineOf(item)?.let { item.id to it } }.toMap()
+        val voices = plan.items.mapNotNull { item -> db.voiceOf(item)?.let { item.id to it } }.toMap()
         // The tests of a night live only in the file, and so does what still has to be replayed.
-        return file.update { old -> old.copy(plan = plan.copy(tests = old.plan.tests.filter { it > now.local() }), lines = lines) }
+        return file.update { old -> old.copy(plan = plan.copy(tests = old.plan.tests.filter { it > now.local() }), lines = lines, voices = voices) }
     }
 
     private fun set(due: List<Due>) {
@@ -200,8 +204,11 @@ class Alarms(
         false
     }
 
-    /** Called when the page of a full alarm opens. It is on the screen now, so nothing forbids the sound any more. */
-    fun soundHere(ring: Ring) { if (ringing.value == null) sound(ring) }
+    /**
+     * Called when the page of a full alarm opens. It is on the screen now, so nothing forbids the sound any more. Someone who
+     * opens it later, to end an alarm that has gone quiet, does not need to be called again.
+     */
+    fun soundHere(ring: Ring) { if (ringing.value == null && ring.at.isAfter(now.local().minusMinutes(1))) sound(ring) }
 
     private fun SavedPlan.logged(row: RingRow, at: Long): SavedPlan {
         val id = row.itemId ?: return copy(log = log + row)
@@ -217,6 +224,7 @@ class Alarms(
     suspend fun later(id: Long): Item? = answer(id, Store.LATER, { store().putOff(id) }) { Rules.putOff(it, now.local()) }
     suspend fun done(id: Long): Item? = if (open) quietly { store().done(id) }.also { sync() } else null
     suspend fun more(id: Long) { if (open) quietly { store().extend(id) }; RingService.stop(); sync() }
+    suspend fun nextPart(id: Long) { if (open) quietly { store().nextPart(id) }; RingService.stop(); sync() }
     suspend fun pause(id: Long, on: Boolean) { if (open) quietly { if (on) store().pause(id) else store().start(id) }; sync() }
 
     private suspend fun answer(id: Long, name: String, inStore: suspend () -> Item, inFile: (Item) -> Item): Item? {
@@ -228,6 +236,11 @@ class Alarms(
 
     /** A second tap on an old notification breaks a rule. That is fine: the first one counted. */
     private suspend fun <T> quietly(block: suspend () -> T?): T? = try { careful(block) } catch (_: RuleBroken) { null }
+
+    /** The recording for the last round of an alarm. It is behind the first unlock, like everything personal. */
+    internal fun voiceFor(ring: Ring, saved: SavedPlan): File? =
+        if (ring.stage != Stage.FULL_ALARM || ring.round < Ladder.ROUNDS || !open) null
+        else saved.voices[ring.itemId]?.let { File(Backups.voiceFolder(context), it) }?.takeIf { it.exists() }
 
     /** Stops the sound of this round. The item stays open, and the next round still comes. */
     fun silence() = RingService.stop()
@@ -262,11 +275,11 @@ class Alarms(
         private const val TEST = "test-now"
         internal const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         private val ALWAYS_ON_TIME = setOf(
-            Stage.CALL, Stage.CALL_AGAIN, Stage.THIRD_CALL, Stage.FULL_ALARM, Stage.TIME_UP, Stage.CLOSE_DAY, Stage.WAKE, Stage.TEST,
+            Stage.CALL, Stage.CALL_AGAIN, Stage.THIRD_CALL, Stage.FULL_ALARM, Stage.NEXT_PART, Stage.TIME_UP, Stage.CLOSE_DAY, Stage.WAKE, Stage.TEST,
         )
 
         private val Due.key: String
-            get() = item?.let { "item-${it.id}" } ?: when (ring.stage) {
+            get() = item?.let { if (ring.stage == Stage.NEXT_PART) "part-${it.id}" else "item-${it.id}" } ?: when (ring.stage) {
                 Stage.CLOSE_DAY -> "close-${ring.at.toLocalDate()}"
                 Stage.WAKE -> "wake"
                 Stage.SAVE -> "save"

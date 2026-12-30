@@ -113,6 +113,9 @@ fun CalendarPage() {
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             Show.entries.forEach { s -> Chip(s.text, s == show) { shell.tick(); show = s } }
         }
+        val big by remember { shell.store.bigDays() }.live(emptyList())
+        val nextBig = big.filter { it.date >= today }.minByOrNull { it.date }
+        GoRow(Icons.Flag, nextBig?.title ?: "Big days", nextBig?.let { nearSaid(it.daysTo(today)) } ?: "An exam, a launch, a race, and the work before it") { shell.nav.go(Route.BigDays()) }
         val rest = settings.hours.restsOn(chosen, dayOf[chosen])
         val there = itemsOf[chosen].orEmpty()
         val drafted = if (chosen > today && !rest) steps.filter { it.runsOn(chosen) && there.none { item -> item.stepId == it.id } } else emptyList()

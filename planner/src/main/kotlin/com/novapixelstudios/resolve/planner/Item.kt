@@ -69,13 +69,16 @@ data class Item(
     /** The big day this prepares for. */
     val bigDay: Long? = null,
 ) {
-    val plannedMs: Long get() = (minutes + addedMinutes) * MINUTE
+    val plannedMs: Long get() = (if (parts.isEmpty()) minutes * MINUTE else Routine.ms(parts)) + addedMinutes * MINUTE
     val paused: Boolean get() = pausedAt != null
 
     /** How long it has been worked on, without the pauses. */
     fun workedMs(now: Long): Long = startedAt?.let { ((pausedAt ?: now) - it - pausedMs).coerceAtLeast(0) } ?: 0
 
     fun leftMs(now: Long): Long = (plannedMs - workedMs(now)).coerceAtLeast(0)
+
+    /** The part of a routine that is on at [now], or null when it has none, or all of them are over. */
+    fun spot(now: Long): Spot? = if (parts.isEmpty() || startedAt == null) null else Routine.at(parts, workedMs(now))
 
     /** When the planned time runs out, or null while it is not counting. */
     val endsAt: Long? get() = if (state == State.RUNNING && pausedAt == null) startedAt?.let { it + pausedMs + plannedMs } else null

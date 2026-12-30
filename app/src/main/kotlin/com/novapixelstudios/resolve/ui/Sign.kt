@@ -131,7 +131,7 @@ fun Shell.sign(draft: DraftModel) {
         try {
             sound.play(Sound.SIGN)
             val y = glass.height * .43f
-            glass.riseTo(y, 104f, Light.EMBER)
+            glass.riseTo(y, 104f, glass.accent)
             glass.feel(110f, 15f)
             glass.marbles.gather(glass, draft.picked.size.coerceIn(3, 8), y)
             delay(240)

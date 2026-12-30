@@ -34,14 +34,17 @@ object BestHours {
         return List(24) { Hour(it, all[it], done[it]) }
     }
 
-    /** The two hours in a row in which most gets done, or null when there is not enough to go by. */
+    /** The two hours in a row in which most gets done, or the one hour when no two are next to each other. Null when there is not enough to go by. */
     fun window(hours: List<Hour>): IntRange? {
         val known = hours.filter { it.part != null }
         if (known.size < 3) return null
         val top = known.maxOf { it.all }
         // The share counts first. Between two that are close, the hour that is used more wins.
         fun worth(h: Hour) = (h.part ?: 0f) + .15f * h.all / top
-        val best = (0..22).filter { hours[it].part != null && hours[it + 1].part != null }.maxByOrNull { worth(hours[it]) + worth(hours[it + 1]) } ?: return null
+        val best = (0..22).filter { hours[it].part != null && hours[it + 1].part != null }.maxByOrNull { worth(hours[it]) + worth(hours[it + 1]) }
+        val alone = known.maxBy(::worth)
+        // A day of fixed times has gaps in it. A single hour that is clearly better counts as well.
+        if (best == null || worth(alone) > (worth(hours[best]) + worth(hours[best + 1])) / 2 + CLEARLY) return alone.hour..alone.hour
         return best..best + 1
     }
 

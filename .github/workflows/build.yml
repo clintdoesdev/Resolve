@@ -88,7 +88,7 @@ jobs:
           cores: 4
           ram-size: ${{ matrix.ram }}
           disable-animations: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back none -timezone ${{ env.ZONE }}
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back emulated -timezone ${{ env.ZONE }}
           script: python3 tools/phone_check.py resolve-preview.apk --out pictures --size 720x1600x280
       - uses: actions/upload-artifact@v7
         if: always()

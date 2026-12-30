@@ -44,6 +44,8 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 | Full alarm | 6 min late | `alarm_ring` | | | yes |
 | Reminder | every 30 min until the day closes | `heads_up` | | | yes |
 
+A routine has one more: when the time of a part is over, `heads_up` at half volume says that the next one begins.
+
 The day itself has three more: signing in the morning, closing time and every half hour after it, and the evening save. That one comes half an hour before closing time, once, and only when a chain of three days or more would end tonight and no spare link would hold it.
 
 - Only the three musts of a day can be relentless, and a must needs a start time.
@@ -52,6 +54,7 @@ The day itself has three more: signing in the morning, closing time and every ha
 - Only the next alert of an item is ever set. When it fires, the one after it is worked out from scratch.
 - Calls and full alarms use `setAlarmClock()`. Alarms are set again after a restart, before the first unlock, after an update, and when the clock or the time zone changes.
 - The alarm sound plays from the foreground service with `USAGE_ALARM`. Notification channels have no sound of their own, because it could never be changed.
+- **A tougher stop is never a trap.** Twenty steps, a code or a photo can stand before the pull that ends a full alarm. Move, Drop and the silence button stay, and `Stop.orSwipe` makes it a swipe again when the phone can not do it: no permission, no code, no sensor, or not unlocked since the restart. "Start" on the notification of such an alarm opens its page.
 - **Ring first, write after.** `Alarms.rang` starts the sound before anything goes in the log, and what goes through the database there goes through `careful`. A phone that is full must never keep an alarm quiet.
 - Before the first unlock after a restart there is no database, no home screen and no widget. What is answered on the lock screen then waits in the plan file, and `replay` writes it down at the unlock.
 
@@ -70,6 +73,16 @@ The day itself has three more: signing in the morning, closing time and every ha
 - Lime for done and violet for moved stay the same all year.
 - A quarter is closed on one page, with one answer for each target. Whether it landed is worked out in the store and never asked.
 - `Ask` works out what a number costs in a week. A number that stays leaves the steps of its owner alone.
+
+## The extras
+
+- **Parts.** A routine is one item. Its parts are kept as lines ("10 Read ten pages"), its length is their sum, and `Item.spot` says which one is on. Nothing about a part is an answer: the item is done, moved or dropped as a whole.
+- **Two minutes** start the item for real. "Enough for now" is a normal move with the reason "Too big".
+- **Own voice.** One recording for each goal, twenty seconds at most, in the app's folder and in the backup. It plays in the rests of the last round, and only after the first unlock.
+- **The camera** is Android's own, in `Camera.kt`, and open only while its page can be seen. `Codes` reads what it sees. `Walk` counts steps from the accelerometer, so nobody is asked for anything.
+- The camera and the microphone are asked for at the moment they are used, with `rememberAsk`, and everything works without them.
+- **The jar** only counts. What a rough day moves, and what was not needed after all, costs nothing.
+- **Best hours** stay quiet until three hours of the day have three things in each. The numbers are said as they are.
 
 ## The turn of a year
 

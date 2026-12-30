@@ -33,7 +33,7 @@ fun DrawScope.lightArc(x: Float, y: Float, radius: Float, width: Float, from: Fl
 }
 
 /** A second ball of glass on a page that has one already. It is the same glass, without the bend. */
-fun DrawScope.glassBall(x: Float, y: Float, r: Float, light: Light, arc: Float, glow: Float, alpha: Float, dark: Boolean, aura: Float = .3f) {
+fun DrawScope.glassBall(x: Float, y: Float, r: Float, light: Light, arc: Float, glow: Float, alpha: Float, dark: Boolean, aura: Float = .3f, haze: Float = .42f) {
     val lens = Lens()
     lens.x = x
     lens.y = y
@@ -41,7 +41,7 @@ fun DrawScope.glassBall(x: Float, y: Float, r: Float, light: Light, arc: Float, 
     lens.light = light
     lens.blend(1f)
     lens[Part.ALPHA] = alpha
-    lens[Part.HAZE] = .42f
+    lens[Part.HAZE] = haze
     lens[Part.GLOW] = glow
     lens[Part.AURA] = aura
     lens[Part.ARC] = arc

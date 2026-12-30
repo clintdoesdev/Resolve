@@ -21,6 +21,7 @@ class Say(private val now: Now) {
             Stage.CALL_AGAIN, Stage.THIRD_CALL -> late(late)
             Stage.FULL_ALARM -> "${late(late)}. Due ${due ?: "now"}"
             Stage.REMINDER -> "Still open. Due ${due ?: "today"}"
+            Stage.NEXT_PART -> item.spot(now.ms())?.let { "${item.parts[it.index].title}, ${Words.minutes(item.parts[it.index].minutes)}" } ?: length
             Stage.TIME_UP -> "The planned $length are over"
             else -> length
         }
@@ -63,6 +64,7 @@ class Say(private val now: Now) {
             Stage.THIRD_CALL -> "Third call"
             Stage.FULL_ALARM -> "Full alarm"
             Stage.REMINDER -> "Reminder"
+            Stage.NEXT_PART -> "Next part"
             Stage.TIME_UP -> "Time is up"
             Stage.SAVE -> "Evening save"
             Stage.CLOSE_DAY -> "Close the day"

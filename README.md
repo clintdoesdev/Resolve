@@ -29,6 +29,16 @@ Every day you close adds a link to a chain, and so does a rest day you planned. 
 
 Activity counts what got done, never what was planned: a light for every day of the year, the hours behind it, and a chain for each goal. When a chain of three days or more would end tonight, the app says so once, half an hour before closing time.
 
+## When it is hard to begin
+
+- **Two minutes.** Something that was moved twice offers two minutes of itself. After that you may stop, and it counts as a start.
+- **One thing after another.** A morning of small things is one item with parts. The timer walks you through them, and says when the next one begins.
+- **Your own voice.** Hold the glass and say why a goal matters. You hear yourself in the last round of an alarm.
+- **Tougher stops.** A must can want twenty steps, the code on your coffee or a photo before its alarm ends.
+- **Best hours.** When you really finish things, hour by hour, and what would do better at another time.
+- **Big days.** An exam, a launch or a race comes closer as glass, and one tap spreads the work before it over the days that have room.
+- **The jar.** A missed must can cost money. You choose how much and who gets it. RESOLVE only counts.
+
 ## A quarter
 
 Each of the four quarters has its own light, and the app changes into it by itself. At the end every goal gets an answer: it carries on, it changes, or it stops. Then the next quarter is planned in weeks. Slide a number, and see what it takes out of the hours you have.
@@ -49,7 +59,7 @@ What happens when you ignore something is up to you, for each thing.
 | 6 min late | | a last call | **the full alarm**, over the lock screen, three rounds |
 | After that | | | a reminder every half hour until the day closes |
 
-Only a must can be relentless. Nothing makes a sound at night, on a rest day or during a phone call.
+Only a must can be relentless. Nothing makes a sound at night, on a rest day or during a phone call. However an alarm is locked, you can always move the thing or drop it.
 
 The app itself is quiet. It has eight sounds: five for alerts, and three for done, signed and resolved, which one switch turns off. Buttons, sliders and pages make none.
 
@@ -59,7 +69,7 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 | Phone | Android | Result |
 | --- | --- | --- |
-| Emulator, on every push | 8, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The midnight between two years |
+| Emulator, on every push | 8, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The camera, the microphone, and the midnight between two years |
 | Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
 
 ## Try it
@@ -90,6 +100,7 @@ A few choices that shaped it:
 
 - **The glass is one shader.** [`lens.agsl`](design/src/main/res/raw/lens.agsl) bends the whole screen from Android 13 up. Older phones get the same glass without the bend, and so does any phone that can not keep up with it.
 - **No internet permission, and a test that keeps it that way.** That is also why the widgets are plain system widgets: the usual library brings a network permission along.
+- **It asks when you ask.** The camera and the microphone are for the tougher stops and your own voice, and Android only asks for them when you use those. Steps are counted from how the phone moves, which needs no permission at all.
 - **The pictures above are not mock-ups.** The tests draw every page of the real app, so a change to a page shows up as a change to a picture: `SHOTS=pictures ./gradlew :app:testDebugUnitTest`.
 - **The sounds are recordings.** A Steinway, wine glasses and hand chimes, arranged by [a script](tools/make_sounds.py). The three calls are one phrase that never ends, until something is finished.
 

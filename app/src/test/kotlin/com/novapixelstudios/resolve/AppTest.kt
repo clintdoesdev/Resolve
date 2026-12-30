@@ -3,12 +3,16 @@ package com.novapixelstudios.resolve
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,20 +26,27 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.novapixelstudios.resolve.data.Backups
 import com.novapixelstudios.resolve.guide.Guide
 import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Part
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
 import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
+import java.io.File
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.sin
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -47,7 +58,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowBuild
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 /** Uses the app the way a person does: what can be read is read, and what can be pressed is pressed. */
 @RunWith(RobolectricTestRunner::class)
@@ -94,14 +108,15 @@ class AppTest {
     private fun words() = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().map { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } }
     private fun count(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().size
     private fun sees(text: String) = soon { assertTrue(count(text) > 0, "“$text” is not on the screen. This is: ${words()}") }
+    private fun seesLabel(label: String) = soon { assertTrue(rule.onAllNodes(hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty(), "Nothing is called “$label”") }
     private fun missing(text: String) = soon { assertEquals(0, count(text), "“$text” is on the screen") }
 
     /** Presses by what it says. The gesture is the one a screen reader uses, so every button has to work for that too. */
     private fun press(text: String) = soon { rule.onAllNodes(hasText(text)).onLast().performSemanticsAction(SemanticsActions.OnClick) }
-    private fun pressLabel(label: String) = soon { rule.onAllNodes(hasContentDescription(label)).onFirst().performSemanticsAction(SemanticsActions.OnClick) }
+    private fun pressLabel(label: String) = soon { if (rule.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isEmpty()) error("No “$label” here. This is: ${words()}"); rule.onAllNodes(hasContentDescription(label)).onFirst().performSemanticsAction(SemanticsActions.OnClick) }
     private fun type(label: String, text: String) = soon { rule.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text) }
 
-    private fun welcomed(vararg seen: String) = app.graph.settings.update { it.copy(welcomed = true, seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways") - seen.toSet()) }
+    private fun welcomed(vararg seen: String) = app.graph.settings.update { it.copy(welcomed = true, seen = setOf("tour", "ring", "call", "sign", "pick", "focus", "answer", "ways", "parts", "hours", "big-days") - seen.toSet()) }
 
     // ---- the first minutes
 
@@ -402,6 +417,238 @@ class AppTest {
         }
     }
 
+    /** Half a second a step, the way an accelerometer feels someone walk. */
+    private fun walk(steps: Int) {
+        val sensors = app.getSystemService(SensorManager::class.java)
+        repeat(steps * 26) {
+            clock += 20
+            val push = max(0.0, sin(2 * PI * clock / 520)) * 3.4 - 1
+            shadowOf(sensors).sendSensorEventToListeners(
+                SensorEventBuilder.newBuilder().setSensor(sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!!).setValues(floatArrayOf(0f, 0f, (9.81 + push).toFloat())).setTimestamp(clock * 1_000_000).build(),
+            )
+        }
+    }
+    private var clock = 10_000L
+
+    @Test fun `an alarm that wants twenty steps stays locked until they are walked`() {
+        now { Seed.fill(app, signed = false); Seed.sign(app) }
+        welcomed()
+        Seed.senses(app)
+        val id = now { Seed.id(app, "Run 5 km") }
+        now { store.edit(store.item(id).first()!!.copy(stop = Stop.STEPS)); app.graph.alarms.sync() }
+        app.now.time = today.atTime(6, 36)
+        ActivityScenario.launch<AlarmActivity>(AppDoors(app).alarm(Ring(id, Stage.FULL_ALARM, app.now.time))).use {
+            pass(600)
+            sees("Walk 20 steps to stop it")
+            // There is nothing to press, but it can still be moved or dropped.
+            rule.onNode(hasContentDescription("Still locked")).assertIsNotEnabled()
+            sees("Move")
+            walk(8)
+            pass(300)
+            sees("of 20")
+            assertEquals(State.OPEN, now { store.item(id).first()!! }.state)
+            walk(16)
+            pass(600)
+            sees("You are up")
+            pressLabel("Swipe up to start")
+            pass(1200)
+            soon { assertEquals(State.RUNNING, now { store.item(id).first()!! }.state) }
+        }
+    }
+
+    @Test fun `without the camera an alarm that wants a code ends with a swipe`() {
+        now { Seed.fill(app, signed = false); Seed.sign(app) }
+        welcomed()
+        val id = now { Seed.id(app, "Run 5 km") }
+        now { store.edit(store.item(id).first()!!.copy(stop = Stop.CODE)); app.graph.alarms.sync() }
+        app.graph.settings.update { it.copy(stopCode = "4006381333931") }
+        app.now.time = today.atTime(6, 36)
+        ActivityScenario.launch<AlarmActivity>(AppDoors(app).alarm(Ring(id, Stage.FULL_ALARM, app.now.time))).use {
+            pass(600)
+            sees("Run 5 km")
+            rule.onNode(hasContentDescription("Swipe up to start")).assertIsEnabled()
+        }
+    }
+
+    // ---- the extras
+
+    @Test fun `how an alarm stops is chosen and tried on the item, and nothing typed is lost on the way`() {
+        now { Seed.fill(app) }
+        welcomed()
+        Seed.senses(app)
+        val id = now { Seed.id(app, "Read 30 pages") }
+        open(Route.Add(item = id)) {
+            sees("Swipe up")
+            press("Parts")
+            settle()
+            type("Water and stretch 5\nRead ten pages 10\nShower 5", "Read 20\nWrite down one line")
+            settle()
+            press("Use them, 25 min")
+            settle()
+            sees("Two parts, 25 min")
+            press("How it stops")
+            settle()
+            press("Walk 20 steps")
+            settle()
+            press("Try it")
+            settle()
+            sees("This is how it ends")
+            rule.mainClock.autoAdvance = false
+            walk(24)
+            pass(600)
+            pressLabel("Swipe up to end it")
+            pass(900)
+            settle()
+            sees("How it stops")
+            press("Done")
+            settle()
+            sees("Two parts, 25 min")
+            press("Save")
+            settle()
+            val item = now { store.item(id).first()!! }
+            assertEquals(Stop.STEPS, item.stop)
+            assertEquals(listOf(Part("Read", 20), Part("Write down one line", 5)), item.parts)
+            assertEquals(25, item.minutes)
+        }
+    }
+
+    @Test fun `a code can be made and printed`() {
+        welcomed()
+        open(Route.StopCode) {
+            sees("Any code will do")
+            press("Make one to print")
+            settle()
+            val code = app.graph.settings.now.stopCode!!
+            assertTrue(code.startsWith("RESOLVE-"))
+            press("Send the picture")
+            soon { assertEquals(Intent.ACTION_CHOOSER, shadowOf(app).nextStartedActivity?.action) }
+            assertEquals(code, app.graph.settings.now.stopCode)
+        }
+    }
+
+    @Test fun `a routine goes from one part to the next`() {
+        val id = now { Seed.fill(app); Seed.routine(app) }
+        welcomed()
+        open(Route.Focus(id)) {
+            seesLabel("Read ten pages, ")
+            sees("2 of 4")
+            press("Next: plan the first must")
+            settle()
+            sees("3 of 4")
+            press("Next: shower, no phone")
+            settle()
+            sees("the last one")
+            press("Done")
+            soon { assertEquals(State.DONE, now { store.item(id).first()!! }.state) }
+        }
+    }
+
+    @Test fun `two minutes are a real start, and enough for now is an honest move`() {
+        val id = now { Seed.fill(app); Seed.moved(app) }
+        welcomed()
+        open(Route.Today) {
+            press("Moved three times. Just do two minutes")
+            settle()
+            sees("Do two minutes of it")
+            press("Start two minutes")
+            settle()
+            sees("Just begin")
+            soon { assertEquals(State.RUNNING, now { store.item(id).first()!! }.state) }
+            app.now.time = app.now.time.plusSeconds(121)
+            now { store.edit(store.item(id).first()!!) }
+            settle()
+            sees("Two minutes done")
+            press("Enough for now")
+            settle()
+            val old = now { store.item(id).first()!! }
+            assertEquals(State.MOVED, old.state)
+            val copy = now { store.item(old.movedTo!!).first()!! }
+            assertEquals(5, copy.minutes, "it had to get smaller after three moves")
+            assertEquals(today.plusDays(1), copy.day)
+        }
+    }
+
+    @Test fun `why it matters is recorded, kept and deleted`() {
+        now { Seed.fill(app) }
+        welcomed()
+        Seed.senses(app)
+        val goal = now { store.goals().first().first() }
+        fun files() = Backups.voiceFolder(app).listFiles().orEmpty().map { it.name }
+        alive(Route.Voice(goal.id)) {
+            sees("Say why it matters")
+            val glass = rule.onNode(hasContentDescription("Record", substring = true))
+            glass.performSemanticsAction(SemanticsActions.OnClick)
+            pass(300)
+            sees("Listening")
+            // A tap is not a recording.
+            rule.onNode(hasContentDescription("Stop recording")).performSemanticsAction(SemanticsActions.OnClick)
+            pass(300)
+            sees("Hold a little longer")
+            assertEquals(emptyList(), files())
+
+            glass.performSemanticsAction(SemanticsActions.OnClick)
+            pass(2500)
+            // Nothing is really recorded here, so the file comes from the test.
+            File(Backups.voiceFolder(app), "goal-${goal.id}-${app.now.ms()}.m4a").also { it.writeText("voice"); ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(it.path), ShadowMediaPlayer.MediaInfo(2500, 0)) }
+            rule.onNode(hasContentDescription("Stop recording")).performSemanticsAction(SemanticsActions.OnClick)
+            pass(600)
+            sees("You said why")
+            soon { assertEquals(files().single(), now { store.goals().first().first() }.voice) }
+            pressLabel("Delete it")
+            pass(600)
+            press("Delete it")
+            pass(600)
+            sees("Say why it matters")
+            soon { assertEquals(null to emptyList(), now { store.goals().first().first() }.voice to files()) }
+        }
+    }
+
+    @Test fun `something at a bad hour is moved to a better one with one tap`() {
+        val id = now { Seed.year(app, LocalDate.of(2027, 4, 6)); Seed.badHour(app) }
+        welcomed()
+        open(Route.BestHours) {
+            sees("from 09:00 to 11:00")
+            sees("Case study 4 sits at 14:00")
+            press("Move it to 10:00")
+            settle()
+            sees("Case study 4 is at 10:00 now")
+            assertEquals(LocalTime.of(10, 0), now { store.item(id).first()!! }.start)
+        }
+    }
+
+    @Test fun `the work before a big day finds its own days`() {
+        now { Seed.fill(app); Seed.bigDays(app) }
+        welcomed()
+        open(Route.Today) {
+            press("Networks exam")
+            settle()
+            sees("Four blocks left")
+            press("Plan them")
+            settle()
+            sees("All are planned")
+            val planned = now { store.prep().first() }.values.flatten().filter { !it.state.answered }
+            assertEquals(4, planned.size)
+            assertTrue(planned.all { it.day > today && it.day < today.plusDays(10) })
+            // A tap on a smaller glass brings it to the front.
+            pressLabel("Half marathon, in 117 days")
+            settle()
+            sees("No work planned before it")
+        }
+    }
+
+    @Test fun `a missed must says what it costs`() {
+        now { Seed.fill(app); Seed.jar(app) }
+        welcomed()
+        open(Route.Answer(item = now { Seed.id(app, "Read 30 pages") })) {
+            press("Drop")
+            settle()
+            sees("₦1,000 goes into the jar")
+            press("Not needed")
+            settle()
+            missing("goes into the jar")
+        }
+    }
+
     // ---- promises
 
     @Test fun `an Infinix has one more setting, and the app has to be told about it`() {
@@ -502,8 +749,7 @@ class AppTest {
             press("Go to midnight")
             pass(1500)
             // Before midnight it only waits.
-            pressLabel("The sun waits for midnight")
-            pass(800)
+            rule.onNode(hasContentDescription("The sun waits for midnight")).assertIsNotEnabled()
             missing("First light")
         }
         app.now.time = LocalDate.of(2028, 1, 1).atTime(7, 0)

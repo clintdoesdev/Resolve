@@ -45,8 +45,10 @@ import com.novapixelstudios.resolve.planner.Goal
 import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.ProofKind
 import com.novapixelstudios.resolve.planner.Quarter
+import com.novapixelstudios.resolve.planner.Routine
 import com.novapixelstudios.resolve.planner.Say
 import com.novapixelstudios.resolve.planner.Step
+import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.planner.Target
 import com.novapixelstudios.resolve.planner.TargetState
 import java.time.DayOfWeek
@@ -235,14 +237,16 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
 
     var title by rememberSaveable { mutableStateOf(old?.title.orEmpty()) }
     var minutes by rememberSaveable { mutableIntStateOf(old?.minutes ?: 45) }
-    var days by remember { mutableStateOf(old?.days ?: emptySet()) }
-    var time by remember { mutableStateOf(old?.start) }
-    var level by remember { mutableStateOf(old?.level ?: Level.FIRM) }
+    var days by rememberSaveable { mutableStateOf(old?.days ?: emptySet()) }
+    var time by rememberSaveable { mutableStateOf(old?.start) }
+    var level by rememberSaveable { mutableStateOf(old?.level ?: Level.FIRM) }
     var must by rememberSaveable { mutableStateOf(old?.must ?: false) }
     var counts by rememberSaveable { mutableStateOf(old?.counts ?: aim?.steps?.lastOrNull()?.counts ?: Counts.EACH_TIME) }
     var proof by rememberSaveable { mutableStateOf(old?.proof ?: ProofKind.NONE) }
-    var due by remember { mutableStateOf(old?.due) }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var due by rememberSaveable { mutableStateOf(old?.due) }
+    var parts by rememberSaveable(stateSaver = PartsSaver) { mutableStateOf(old?.parts.orEmpty()) }
+    var stop by rememberSaveable { mutableStateOf(old?.stop ?: Stop.SWIPE) }
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
 
     // A step that ends needs a date or days, a step that repeats needs days.
     val ready = title.isNotBlank() && (days.isNotEmpty() || due != null)
@@ -251,7 +255,7 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
         val kind = if (aim != null && counts == Counts.LOGGED_NUMBER) ProofKind.NUMBER else proof
         shell.store.save(
             (old ?: Step(title = "", from = maxOf(today, aim?.target?.start ?: today), targetId = aim?.target?.id)).copy(
-                title = title.trim(), minutes = minutes, days = days, start = time, level = level, must = must && time != null,
+                title = title.trim(), minutes = if (parts.isEmpty()) minutes else Routine.minutes(parts), parts = parts, stop = stop, days = days, start = time, level = level, must = must && time != null,
                 counts = counts, proof = kind, proofUnit = if (kind == ProofKind.NUMBER) unit.ifBlank { null } else null, due = due,
             ),
         )
@@ -270,7 +274,8 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
             Label("What counts")
             CountsPicker(counts, unit) { shell.tick(); counts = it }
         }
-        Length(minutes) { minutes = it; shell.haptics.play(Feeling.TICK) }
+        if (parts.isEmpty()) Length(minutes) { minutes = it; shell.haptics.play(Feeling.TICK) }
+        PartsField(parts) { sheet = "parts" }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("On these days")
             WeekDays(days) { d -> shell.tick(); days = if (d in days) days - d else days + d }
@@ -282,6 +287,7 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")
             Levels(level) { level = it; shell.tick() }
+            if (level == Level.RELENTLESS) StopField(stop) { sheet = "stop" }
         }
         Toggle("A must by default", if (time == null) "Needs a start time first" else "It takes one of the three places on its days", must && time != null) {
             if (time == null) sheet = "must" else { shell.tick(); must = !must }
@@ -303,6 +309,8 @@ fun StepFormPage(targetId: Long?, stepId: Long?) {
     }
     when (sheet) {
         "time", "must" -> TimeSheet("When do you start?", time, onClose = { sheet = null }, onNone = if (sheet == "time") ({ time = null; must = false; sheet = null }) else null) { if (sheet == "must") must = true; time = it; sheet = null }
+        "parts" -> PartsSheet(parts, onClose = { sheet = null }) { parts = it; shell.tick(); sheet = null }
+        "stop" -> StopSheet(stop, onClose = { sheet = null }) { stop = it }
         "due" -> DateSheet("Finish it by", due, today, onClose = { sheet = null }, onNone = { due = null; sheet = null }) { due = it; sheet = null }
     }
     LaunchedEffect(old?.id) { if (stepId != null && old == null) shell.nav.back() }

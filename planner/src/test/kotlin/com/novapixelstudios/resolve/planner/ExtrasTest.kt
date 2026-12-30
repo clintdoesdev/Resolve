@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 class ExtrasTest {
     private val today = LocalDate.of(2027, 2, 9)
     private fun ms(d: LocalDate, h: Int) = d.atTime(h, 5).toInstant(ZoneOffset.UTC).toEpochMilli()
+    private fun ms(at: LocalDateTime) = at.toInstant(ZoneOffset.UTC).toEpochMilli()
     private fun local(ms: Long): LocalDateTime = LocalDateTime.ofEpochSecond(ms / 1000, 0, ZoneOffset.UTC)
 
     private fun past(hour: Int, done: Int, not: Int) = List(done + not) { i ->
@@ -67,17 +68,48 @@ class ExtrasTest {
         assertEquals(emptyList(), Routine.read(null))
         assertNull(Routine.write(emptyList()))
         assertEquals(15, Routine.minutes(parts))
-        assertEquals(1 to .5f, Routine.at(parts, 10 * Item.MINUTE))
+        assertEquals(Spot(1, .5f, 5 * Item.MINUTE), Routine.at(parts, 10 * Item.MINUTE))
         assertNull(Routine.at(parts, 15 * Item.MINUTE))
         assertEquals(parts.take(1), Routine.fit(parts, 8))
         assertEquals(listOf(Part("Water and stretch", 3)), Routine.fit(parts, 3))
     }
 
     @Test
+    fun `a routine is typed the way it is said`() {
+        val typed = Routine.typed("Water and stretch 5\n- read 10 pages 15 min\n10 min plan the first must\n\nshower\nChapter 12")
+        assertEquals(listOf(Part("Water and stretch", 5), Part("Read 10 pages", 15), Part("Plan the first must", 10), Part("Shower", 5), Part("Chapter", 12)), typed)
+        assertEquals(typed, Routine.typed(Routine.text(typed)))
+        assertEquals(Routine.MAX, Routine.typed((1..12).joinToString("\n") { "Thing no$it" }).size)
+    }
+
+    @Test
+    fun `going on early keeps what the part really took`() {
+        val item = Item(id = 1, day = today, title = "Morning", minutes = 20, state = State.RUNNING, startedAt = 0, parts = listOf(Part("Stretch", 5), Part("Read", 10), Part("Plan", 5)))
+        assertEquals(Spot(0, .4f, 3 * Item.MINUTE), item.spot(2 * Item.MINUTE))
+        val next = Rules.nextPart(item, 2 * Item.MINUTE + 30_000)
+        assertEquals(listOf(150, null, null), next.parts.map { it.used })
+        assertEquals(Spot(1, 0f, 10 * Item.MINUTE), next.spot(2 * Item.MINUTE + 30_000))
+        assertEquals(17 * Item.MINUTE + 30_000, next.plannedMs)
+        assertEquals(17 * Item.MINUTE + 30_000, next.endsAt)
+        assertEquals(next.parts, Routine.read(Routine.write(next.parts)))
+        // On the last part there is nothing to go on to.
+        val last = Rules.nextPart(next, 13 * Item.MINUTE)
+        assertEquals(last, Rules.nextPart(last, 14 * Item.MINUTE))
+        // A copy on another day starts fresh, and so does one whose answer was taken back.
+        assertEquals(item.parts, Rules.move(last, today.plusDays(1), Reason.TOO_TIRED, 1).copy.parts)
+        // Each part says when it begins, and the last one ends like everything else.
+        val plan = Plan(days = listOf(Day(today, signedAt = 1)), items = listOf(next.copy(startedAt = ms(today.atTime(9, 0)))))
+        val now = today.atTime(9, 3)
+        val due = plan.next(now, ::local, ms(now)).filter { it.item != null }.map { it.ring.stage to it.ring.at }
+        assertEquals(listOf(Stage.TIME_UP to today.atTime(9, 17, 30), Stage.NEXT_PART to today.atTime(9, 12, 30)), due)
+        assertTrue(plan.next(today.atTime(9, 14), ::local, ms(today.atTime(9, 14))).none { it.ring.stage == Stage.NEXT_PART })
+    }
+
+    @Test
     fun `the jar counts missed musts and nothing else`() {
-        fun must(state: State, reason: Reason?, day: LocalDate = today) = Item(day = day, title = "x", must = true, state = state, reason = reason)
-        val items = listOf(must(State.DROPPED, Reason.FORGOT), must(State.MOVED, Reason.TOO_TIRED), must(State.MOVED, Reason.ROUGH_DAY), must(State.DONE, null), must(State.DROPPED, Reason.FORGOT, today.minusDays(9)), must(State.MOVED, Reason.TOO_TIRED).copy(must = false))
-        assertEquals(2, Jar.missed(items, today).size)
+        fun must(state: State, reason: Reason?, at: Long = 1000) = Item(day = today, title = "x", must = true, state = state, reason = reason, answeredAt = at)
+        val items = listOf(must(State.DROPPED, Reason.FORGOT), must(State.MOVED, Reason.TOO_TIRED), must(State.MOVED, Reason.ROUGH_DAY), must(State.DONE, null), must(State.DROPPED, Reason.FORGOT, at = 10), must(State.DROPPED, Reason.NOT_NEEDED), must(State.MOVED, Reason.TOO_TIRED).copy(must = false))
+        assertEquals(2, Jar.missed(items, since = 1000).size)
         assertEquals("₦4,000", Jar(each = 1000).say(4))
     }
 

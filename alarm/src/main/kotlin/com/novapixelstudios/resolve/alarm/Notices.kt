@@ -27,8 +27,10 @@ import com.novapixelstudios.resolve.planner.LinkKind
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Rules
 import com.novapixelstudios.resolve.planner.Say as Words
+import com.novapixelstudios.resolve.planner.Spot
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.State
+import com.novapixelstudios.resolve.planner.Stop
 import java.time.LocalDate
 
 /**
@@ -63,7 +65,10 @@ class Notices(private val context: Context, private val now: Now, private val do
     internal fun of(ring: Ring, saved: SavedPlan, over: Boolean = false): Triple<String, Int, Notification>? {
         val item = saved.plan.item(ring.itemId)
         return when {
-            item != null -> Triple(ITEM, idOf(item.id), if (ring.stage == Stage.TIME_UP) timeUp(ring, item, over) else call(ring, item, saved.lines[item.id], over))
+            item != null -> Triple(
+                ITEM, idOf(item.id),
+                when (ring.stage) { Stage.TIME_UP -> timeUp(ring, item, over); Stage.NEXT_PART -> timer(item, null); else -> call(ring, item, saved.lines[item.id], over) },
+            )
             ring.itemId != null -> null
             ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
             ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over))
@@ -119,7 +124,8 @@ class Notices(private val context: Context, private val now: Now, private val do
             .setContentIntent(activity(doors.answer(item.id), "open-${item.id}"))
             .setOngoing(ring.stage != Stage.HEADS_UP)
             .setSilent(over)
-            .addAction(0, context.getString(R.string.start), answer(AnswerReceiver.START, item.id))
+            // An alarm that wants more than a swipe is ended on its own page, and not with this button.
+            .addAction(0, context.getString(R.string.start), if (loudest && item.stop != Stop.SWIPE) activity(doors.alarm(ring), "stop-${item.id}") else answer(AnswerReceiver.START, item.id))
             .apply {
                 if (step > 0) setProgress(3, step, false)
                 if (Rules.canPutOff(item) && ring.stage != Stage.HEADS_UP) addAction(0, context.getString(R.string.later), answer(AnswerReceiver.LATER, item.id))
@@ -144,6 +150,8 @@ class Notices(private val context: Context, private val now: Now, private val do
     /** Counts down by itself, on the lock screen too. From Android 16 it can sit in the status bar as a Live Update. */
     private fun timer(item: Item, line: String?): Notification {
         val at = now.ms()
+        val spot = item.spot(at)
+        if (spot != null) return routine(item, spot, at)
         val b = base(TIMER)
             .setContentTitle(item.title)
             .setOngoing(true)
@@ -164,6 +172,24 @@ class Notices(private val context: Context, private val now: Now, private val do
             b.setShowWhen(false).setContentText("The planned time is over")
         }
         return b.addAction(0, context.getString(R.string.more), answer(AnswerReceiver.MORE, item.id)).build()
+    }
+
+    /** The part of a routine that is on, with its own time. */
+    private fun routine(item: Item, spot: Spot, at: Long): Notification {
+        val part = item.parts[spot.index]
+        val next = item.parts.getOrNull(spot.index + 1)
+        val b = base(TIMER)
+            .setContentTitle(part.title)
+            .setContentText(if (next != null) "Then ${next.title.replaceFirstChar { it.lowercase() }}" else "The last one of ${item.title.replaceFirstChar { it.lowercase() }}")
+            .setSubText("${spot.index + 1} of ${item.parts.size}")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setContentIntent(activity(doors.focus(item.id), "focus-${item.id}"))
+        if (next != null) b.addAction(0, context.getString(R.string.next), answer(AnswerReceiver.NEXT, item.id)) else b.addAction(0, context.getString(R.string.done), answer(AnswerReceiver.DONE, item.id))
+        return if (item.paused) b.setShowWhen(false).addAction(0, context.getString(R.string.go_on), answer(AnswerReceiver.GO_ON, item.id)).build()
+        else b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(at + spot.leftMs).setShowWhen(true).setRequestPromotedOngoing(true)
+            .addAction(0, context.getString(R.string.pause), answer(AnswerReceiver.PAUSE, item.id)).build()
     }
 
     private fun closeDay(ring: Ring, saved: SavedPlan): Notification {
