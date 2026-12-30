@@ -247,6 +247,9 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         domeLight(k, domeTop + domeR).forEach { (part, v) -> ease(part, v, 8f) }
     }
 
+    /** How far the glass is under its place at the bottom of the screen, in dp. A layer that reads it moves with the glass. */
+    val sunk: Float get() { lens.watch(); return lens.y - lens.r - domeTop }
+
     /** Waits at the bottom of the screen. */
     fun waitBelow() {
         clear()

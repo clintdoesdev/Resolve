@@ -66,7 +66,9 @@ internal fun ContentDrawScope.seeThrough(lens: Lens) {
     val all = Path().apply { addOval(Rect(c, r)) }
     val middle = Path().apply { addOval(Rect(c, r * edge)) }
     clipPath(all) {
-        clipPath(middle, ClipOp.Difference) { withTransform({ scale(-.72f, -.72f, c) }) { this@seeThrough.drawContent() } }
+        // Turned over, the page has to reach the rim. Otherwise its own side shows up as a line in the glass.
+        val wide = (r / min(c.x, size.width - c.x).coerceAtLeast(1f)).coerceIn(.72f, 1.2f)
+        clipPath(middle, ClipOp.Difference) { withTransform({ scale(-wide, -.72f, c) }) { this@seeThrough.drawContent() } }
         clipPath(middle) { withTransform({ scale(larger, larger, c) }) { this@seeThrough.drawContent() } }
     }
 }
@@ -168,20 +170,19 @@ private fun DrawScope.crescent(c: Offset, r: Float, to: Float, reach: Float, wid
         c.x, c.y, IntArray(ends + 1) { Color.White.copy(alpha = soft(1 - abs(it - ends / 2f) / (ends / 2f))).toArgb() }, FloatArray(ends + 1) { .5f - half + 2 * half * it / ends },
     )
     along.setLocalMatrix(Matrix().apply { setRotate(to * 180 / PI.toFloat() + 180, c.x, c.y) })
-    drawWhereBoth(across, along, r, c)
+    drawWhereAll(r, c, across, along)
 }
 
 /** True where the phone can not paint with two gradients at once. Android 8 fills the circle with plain white instead. */
 @VisibleForTesting
 var oneGradient: Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
 
-/** A circle with [across], but only as strong as [along] is there. */
-private fun DrawScope.drawWhereBoth(across: Shader, along: Shader, r: Float, c: Offset) {
-    if (!oneGradient) return drawCircle(ShaderBrush(ComposeShader(across, along, PorterDuff.Mode.DST_IN)), r, c)
+/** A circle with the first shader, but only as strong as all the others are there. */
+private fun DrawScope.drawWhereAll(r: Float, c: Offset, vararg shaders: Shader) {
+    if (!oneGradient) return drawCircle(ShaderBrush(shaders.reduce { a, b -> ComposeShader(a, b, PorterDuff.Mode.DST_IN) }), r, c)
     drawIntoCanvas { canvas ->
         canvas.saveLayer(Rect(c, r + 1), Paint())
-        drawCircle(ShaderBrush(across), r, c)
-        drawCircle(ShaderBrush(along), r + 1, c, blendMode = BlendMode.DstIn)
+        shaders.forEachIndexed { i, one -> drawCircle(ShaderBrush(one), r + min(i, 1), c, blendMode = if (i == 0) BlendMode.SrcOver else BlendMode.DstIn) }
         canvas.restore()
     }
 }
@@ -224,42 +225,50 @@ private fun DrawScope.pane(c: Offset, r: Float, window: Offset, depth: Float, al
 
 private fun FloatArray.normal(): FloatArray = sqrt(this[0] * this[0] + this[1] * this[1] + this[2] * this[2]).coerceAtLeast(.0001f).let { n -> FloatArray(3) { this[it] / n } }
 
-/** The light: a hot outer edge, a middle, and a soft inner edge. */
+/** The light: a hot outer edge, a middle, and a soft inner edge. With a [taper] it is thin at both ends, like a new moon. */
 internal fun DrawScope.drawLight(
     c: Offset, radius: Float, width: Float, from: Float, arcOf: Float, taper: Float, soft: FloatArray, mid: FloatArray, hot: FloatArray, alpha: Float,
 ) {
     val arc = arcOf.coerceIn(0f, 1f)
+    if (radius < 2f || width < .1f || arc < .002f) return
     if (taper < .02f) return drawBand(c, radius, width, from, arc, soft, mid, hot, alpha)
-    val steps = max(24, (120 * arc).toInt())
-    val whole = arc > .995f
-    // The two ends of a part of a ring are as soft as its inner edge. The ends of a whole ring lie over each other, so there is no seam.
-    val end = if (whole || radius <= 0f) 0f else (1 - taper) * min(1.5f * width / radius, arc * PI.toFloat() * .8f)
-
-    fun band(inner: Float, outer: Float, grow: Float): Path = Path().apply {
-        fun point(i: Int, at: Float): Offset {
-            val g = i / steps.toFloat()
-            val angle = from - grow + g * (arc * 2 * PI.toFloat() + 2 * grow)
-            val w = width * (1 - taper + taper * (.08f + .92f * sin(PI.toFloat() * g).coerceAtLeast(0f).pow(.85f)))
-            val out = radius + at * w
-            return Offset(c.x + cos(angle) * out, c.y + sin(angle) * out)
-        }
-        for (i in 0..steps) point(i, outer).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
-        for (i in steps downTo 0) point(i, inner).let { lineTo(it.x, it.y) }
-        close()
-    }
-    // Many thin steps from the soft inside to the hot edge look like one blurred light. Before Android 9 every step was
-    // painted by the processor, so there are fewer.
-    val layers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 24 else 14
-    var there = 0f
-    for (i in 0 until layers) {
-        val x = -2.5f + 3.1f * i / (layers - 1)
-        val strong = smooth(-2.6f, -.25f, x)
-        // Up to where it is whole, each step only adds what is missing. After that, it only changes the colour.
-        val more = if (strong < .97f) (strong - there) / (1 - there) else .4f
-        there = strong
-        drawPath(band(x, .85f, if (whole) .02f else end * (.55f - .33f * (x + 2.5f))), lit(x, soft, mid, hot, alpha * more))
-    }
+    val half = arc * PI.toFloat()
+    val middle = Offset(cos(from + half), sin(from + half))
+    // Every line along it is close to a circle, and the further out it lies, the more that circle moves towards the middle.
+    fun moved(x: Float) = .92f * taper * x * width / max(.05f, 1 - cos(half))
+    val outer = c + middle * moved(OUT)
+    val out = radius + OUT * width - moved(OUT)
+    val end = out + (1.15f - OUT) * width
+    val steps = 18
+    fun x(i: Int) = -2.6f + 3.75f * i / steps
+    val across = RadialGradient(
+        outer.x, outer.y, end,
+        IntArray(steps + 1) { i -> lit(x(i), soft, mid, hot, alpha * (1 - smooth(.45f, 1.15f, x(i)))).toArgb() },
+        FloatArray(steps + 1) { ((out + (x(it) - OUT) * width) / end).coerceIn(0f, 1f) }, Shader.TileMode.CLAMP,
+    )
+    val inner = c + middle * moved(IN)
+    val into = radius + IN * width - moved(IN)
+    val clear = into + (-.25f - IN) * width
+    val within = RadialGradient(
+        inner.x, inner.y, clear, IntArray(steps + 1) { Color.White.copy(alpha = smooth(0f, 1f, it / steps.toFloat())).toArgb() },
+        FloatArray(steps + 1) { ((into + (-2.6f - IN + 2.35f * it / steps) * width) / clear).coerceIn(0f, 1f) }, Shader.TileMode.CLAMP,
+    )
+    val along = SweepGradient(
+        c.x, c.y,
+        IntArray(steps + 2) { i ->
+            val g = min(1f, i / steps.toFloat())
+            val thin = smooth(0f, .55f, sin(PI.toFloat() * g))
+            Color.White.copy(alpha = if (i > steps) 0f else between(smooth(0f, min(.5f, .014f / arc), min(g, 1 - g)), thin, taper).coerceIn(0f, 1f)).toArgb()
+        },
+        FloatArray(steps + 2) { if (it > steps) 1f else arc * it / steps },
+    )
+    along.setLocalMatrix(Matrix().apply { setRotate(from * 180 / PI.toFloat(), c.x, c.y) })
+    drawWhereAll(end, outer, across, within, along)
 }
+
+/** The lines the outer and the inner side of the light follow, counted in widths from its middle. */
+private const val OUT = .8f
+private const val IN = -1.4f
 
 /** The colour of the light at [x], counted in widths from its middle. The shader has the same. */
 private fun lit(x: Float, soft: FloatArray, mid: FloatArray, hot: FloatArray, alpha: Float): Color {
@@ -284,7 +293,7 @@ private fun DrawScope.drawBand(c: Offset, radius: Float, width: Float, from: Flo
     val off = Color.Transparent.toArgb()
     val along = SweepGradient(c.x, c.y, intArrayOf(off, on, on, off, off), floatArrayOf(0f, fade, arc - fade, arc, 1f))
     along.setLocalMatrix(Matrix().apply { setRotate(from * 180 / PI.toFloat(), c.x, c.y) })
-    drawWhereBoth(across, along, end, c)
+    drawWhereAll(end, c, across, along)
 }
 
 private val Pearl = floatArrayOf(1f, 1f, 1f)

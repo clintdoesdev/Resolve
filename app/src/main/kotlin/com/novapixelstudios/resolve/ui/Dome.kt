@@ -31,6 +31,7 @@ import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Pull
 import com.novapixelstudios.resolve.design.Txt
 import com.novapixelstudios.resolve.design.type
+import kotlin.math.abs
 
 /**
  * The part of the glass that shows at the bottom of the screen, and the only place it can be pulled from.
@@ -89,7 +90,12 @@ fun Dome(
         ) {
             Txt(
                 text, if (strong) type(17, 560) else type(15),
-                Modifier.padding(top = if (strong) 36.dp else 0.dp, bottom = if (strong) 0.dp else 34.dp + bottom).graphicsLayer { alpha = 1 - (glass.pulled * 5).coerceIn(0f, 1f) },
+                Modifier.padding(top = if (strong) 36.dp else 0.dp, bottom = if (strong) 0.dp else 34.dp + bottom).graphicsLayer {
+                    // The words lie in the glass: they move with it, and are gone while it is somewhere else.
+                    val off = glass.sunk
+                    translationY = off.coerceIn(-60f, 60f) * density
+                    alpha = (1 - glass.pulled * 5).coerceIn(0f, 1f) * (1 - (abs(off) - 6) / 40).coerceIn(0f, 1f)
+                },
                 color = if (strong && enabled) look.ink else look.ink2,
             )
         }
