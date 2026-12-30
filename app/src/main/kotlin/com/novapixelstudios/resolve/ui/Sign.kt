@@ -66,6 +66,7 @@ fun SignPage(date: LocalDate) {
         val musts = draft.musts
         when {
             n == 0 -> Headline("Nothing here", "to sign yet")
+            n == 1 -> Headline("One thing today,", if (musts.isEmpty()) "is it a must?" else "and it is a must")
             musts.isEmpty() -> Headline("${Say.things(n)} today,", "which ones matter?")
             else -> Headline("${Say.things(n)} today,", if (musts.size == n) "all of them musts" else "${Say.count(musts.size).lowercase()} that matter${if (musts.size == 1) "s" else ""}")
         }
