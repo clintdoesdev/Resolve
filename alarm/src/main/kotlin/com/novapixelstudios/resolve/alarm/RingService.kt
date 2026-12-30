@@ -1,5 +1,8 @@
 package com.novapixelstudios.resolve.alarm
 
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -22,6 +25,10 @@ class RingService : Service() {
     private lateinit var ringer: Ringer
     private var lock: PowerManager.WakeLock? = null
     private var current: Ring? = null
+    private var held: Notification? = null
+
+    /** With battery use set to Restricted, Android lets the service start, but may not let it hold on. */
+    private var refused = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,11 +45,8 @@ class RingService : Service() {
         // While a full alarm rings, anything smaller is only shown, and the alarm keeps its place.
         val alarm = current?.takeIf { it.stage.takesOver && ring?.stage?.takesOver != true }
         val shown = (alarm ?: ring)?.let { alarms.notices.of(it, saved) }
-        // A foreground notification has no tag, so the service holds a twin while it rings. The real one is back when it is over.
-        ServiceCompat.startForeground(
-            this, HOLD, shown?.third ?: alarms.notices.nothing(),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0,
-        )
+        refused = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getSystemService(ActivityManager::class.java).isBackgroundRestricted
+        hold(shown?.third ?: alarms.notices.nothing())
         if (alarm != null && ring != null && shown != null) {
             alarms.notices.show(ring, saved)
             return START_NOT_STICKY
@@ -72,6 +76,18 @@ class RingService : Service() {
         return START_NOT_STICKY
     }
 
+    /** A foreground notification has no tag, so the service holds a twin while it rings. The real one is back when it is over. */
+    private fun hold(notice: Notification) {
+        held = notice
+        ServiceCompat.startForeground(
+            this, HOLD, notice,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0,
+        )
+        // Android 9 to 11 ignore that without a word when the battery setting is Restricted. The sound plays, but nothing is
+        // shown, and it is the notification that opens the alarm's page. Where Android did listen, this changes nothing.
+        if (refused) getSystemService(NotificationManager::class.java).notify(HOLD, notice)
+    }
+
     private fun settingsPlain(): Boolean = (applicationContext as? RingerSettings)?.plainAlarm == true
 
     /** The sound is over. The notification stays, as a normal one. */
@@ -79,6 +95,8 @@ class RingService : Service() {
         val ring = current
         ringer.stop()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        if (refused) getSystemService(NotificationManager::class.java).cancel(HOLD)
+        held = null
         if (ring != null && ring.stage != Stage.TEST) {
             val saved = alarms.saved()
             if (ring.stage != Stage.NEXT_PART && !alarms.isSettled(ring, saved)) alarms.notices.show(ring, saved, over = true)
@@ -89,6 +107,8 @@ class RingService : Service() {
     }
 
     override fun onDestroy() {
+        // Android may end it before the ringing is over. What it was about stays in the list.
+        if (current != null) finish()
         ringer.stop()
         alarms.sounds(null)
         lock?.takeIf { it.isHeld }?.release()
@@ -97,7 +117,7 @@ class RingService : Service() {
     }
 
     companion object {
-        private const val HOLD = 7
+        internal const val HOLD = 7
         private const val HOLD_MS = 4 * 60_000L
 
         @Volatile private var running: RingService? = null
@@ -108,6 +128,12 @@ class RingService : Service() {
         fun stop() {
             val service = running ?: return
             service.mainExecutorCompat { service.finish() }
+        }
+
+        /** The alarm's page is on the screen. What Android refused before is allowed now, and the sound goes on when the page is left. */
+        fun holdOn() {
+            val service = running?.takeIf { it.refused } ?: return
+            service.mainExecutorCompat { service.held?.let(service::hold) }
         }
 
         private fun Context.mainExecutorCompat(block: () -> Unit) = android.os.Handler(mainLooper).post(block)

@@ -210,6 +210,9 @@ class Alarms(
      */
     fun soundHere(ring: Ring) { if (ringing.value == null && ring.at.isAfter(now.local().minusMinutes(1))) sound(ring) }
 
+    /** Called each time that page comes to the front. */
+    fun holdOn() = RingService.holdOn()
+
     private fun SavedPlan.logged(row: RingRow, at: Long): SavedPlan {
         val id = row.itemId ?: return copy(log = log + row)
         return copy(log = log + row, plan = plan.copy(lastRings = plan.lastRings + (id to now.localAt(at))))

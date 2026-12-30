@@ -56,6 +56,8 @@ class Notices(private val context: Context, private val now: Now, private val do
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         })
+        // The app has just started, so nothing can be ringing. A phone that closed it in the middle of an alarm may have left this.
+        manager.cancel(RingService.HOLD)
     }
 
     /**

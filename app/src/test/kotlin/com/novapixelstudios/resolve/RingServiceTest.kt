@@ -1,7 +1,9 @@
 package com.novapixelstudios.resolve
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -44,6 +46,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.ShadowService
 import org.robolectric.shadows.util.DataSource
 
 /** Before the first unlock Android answers a question about widgets with an error, and so does this one. */
@@ -54,6 +57,15 @@ class NoHomeScreenYet : ShadowAppWidgetManager() {
         check(ApplicationProvider.getApplicationContext<TestApp>().graph.unlocked) { "User 0 must be unlocked for widgets to be available" }
         return super.getAppWidgetIds(provider)
     }
+}
+
+/** What Android 9 to 11 make of a service that wants to hold on while battery use is set to Restricted: nothing, and without a word. */
+@Implements(Service::class)
+class NoHold : ShadowService() {
+    @Implementation
+    public override fun startForeground(id: Int, notification: Notification) = Unit
+    @Implementation
+    public override fun startForeground(id: Int, notification: Notification, foregroundServiceType: Int) = Unit
 }
 
 /** The service that rings, with everything it leaves in the list of notifications. */
@@ -200,6 +212,27 @@ class RingServiceTest {
         assertEquals(0 to true, now())
         wait(4000)
         assertEquals(1 to false, now())
+    }
+
+    @Test
+    @Config(shadows = [NoHold::class])
+    fun `with battery use restricted, the alarm still opens its page`() {
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setBackgroundRestricted(true)
+        ring(study, Stage.FULL_ALARM)
+        assertEquals("Write case study 3", notices.single().title)
+        assertNotNull(notices.single().fullScreenIntent)
+        app.graph.alarms.silence()
+        soon()
+        assertNull(notices.single().fullScreenIntent)
+    }
+
+    @Test fun `when Android ends the sound early, the item stays in the list`() {
+        val other = Robolectric.buildService(RingService::class.java).create()
+        other.get().onStartCommand(RingService.intent(app, Ring(study, Stage.FULL_ALARM, app.now.time)), 0, 1)
+        other.destroy()
+        assertNull(app.graph.alarms.ringing.value)
+        assertEquals("Write case study 3", notices.single().title)
+        assertNull(notices.single().fullScreenIntent)
     }
 
     @Test fun `something answered a moment ago does not ring`() {
