@@ -62,18 +62,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * The full alarm. Orange light beats in the glass until it is pulled up, and then the same glass becomes the timer.
+ * The full alarm. The light beats in the glass until it is pulled up, and then the same glass becomes the timer.
  *
  * It also has to work after a restart, before the phone was unlocked for the first time. The database is closed then, so
  * this screen only reads the plan file.
  */
 @Composable
-fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -> Unit) = ResolveTheme(isDark(graph)) {
+fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -> Unit) = ResolveTheme(isDark(graph), lightNow(graph)) {
     val calm = LocalCalm.current
     val look = LocalLook.current
     val scope = rememberCoroutineScope()
     val alarms = graph.alarms
     val glass = remember { LensDriver(calm, onSlow = graph::plainGlass) }
+    glass.accent = look.accent.light
     val settings by graph.settings.flow.live(graph.settings.now)
     val saved = remember(ring) { alarms.saved() }
     var item by remember(ring.itemId) { mutableStateOf(saved.plan.items.firstOrNull { it.id == ring.itemId }) }

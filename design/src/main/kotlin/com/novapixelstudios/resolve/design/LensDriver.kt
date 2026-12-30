@@ -82,6 +82,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
     private var beatTime = 0f
     private var held = false
     private var lit = false
+    private var changing = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var pace: Pace? = Pace()
 
@@ -102,7 +103,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
 
     private fun wake() { wake.trySend(Unit) }
     internal val busy: Boolean
-        get() = held || ring != null || soft.isNotEmpty() || marbles.any ||
+        get() = held || ring != null || changing || soft.isNotEmpty() || marbles.any ||
             (lens.visible && (!sx.still || !sy.still || !sr.still || lens.wobble > .0008f || beat))
 
     suspend fun run() {
@@ -147,6 +148,7 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
             lens[Part.ARC] = mix(it.from, it.to, ease(it.t))
             if (it.t >= 1f) ring = null
         }
+        if (changing) changing = !lens.blend(min(1f, dt * 9))
         if (band) lens.bandInside(bandWidth)
         if (beat && !held) {
             beatTime += dt
@@ -196,7 +198,14 @@ class LensDriver(private val calm: Boolean = false, private val onSlow: () -> Un
         wake()
     }
 
-    fun light(light: Light) { lens.light = light; lens.redraw() }
+    /** Changes the light. The colours blend, unless there is no glass to see. */
+    fun light(light: Light) {
+        if (light == lens.light) return
+        lens.light = light
+        changing = !lens.blend(if (calm || lens[Part.ALPHA] < .1f) 1f else 0f)
+        lens.redraw()
+        wake()
+    }
 
     /** Closes the ring in exactly [ms], so it lands with a sound. */
     fun closeRing(ms: Int, from: Float = 0f, to: Float = 1f) {

@@ -39,6 +39,7 @@ fun DrawScope.glassBall(x: Float, y: Float, r: Float, light: Light, arc: Float, 
     lens.y = y
     lens.r = r
     lens.light = light
+    lens.blend(1f)
     lens[Part.ALPHA] = alpha
     lens[Part.HAZE] = .42f
     lens[Part.GLOW] = glow

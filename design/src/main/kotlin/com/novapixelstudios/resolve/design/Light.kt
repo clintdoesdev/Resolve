@@ -48,7 +48,7 @@ class Accent internal constructor(
     val glow: Color get() = button[1].second.copy(alpha = .38f)
 
     /** Gives the picture of the glass on the ember card the colours of this light. Its shadow stays black. */
-    internal val onGlass: ColorFilter? = if (light == Light.EMBER) null else {
+    val onGlass: ColorFilter? = if (light == Light.EMBER) null else {
         val dark = lerp(card[1].second, card[2].second, .6f)
         val high = lerp(card[3].second, Color.White, .62f)
         // Every colour in the picture lies between these two, so what red and green become settles all of them.

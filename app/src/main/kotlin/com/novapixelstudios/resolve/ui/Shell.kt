@@ -55,6 +55,9 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
     var history: History by mutableStateOf(History.empty(graph.now.today()))
         internal set
 
+    /** The lights that pages ask for while they show another quarter. The last page wins, also while the one before it leaves. */
+    internal val lamps = mutableStateListOf<Lamp>()
+
     /** What the page on top draws over the glass. */
     internal val over = mutableStateListOf<Over>()
 

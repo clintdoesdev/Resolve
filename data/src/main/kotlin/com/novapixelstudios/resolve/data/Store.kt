@@ -2,6 +2,7 @@ package com.novapixelstudios.resolve.data
 
 import android.content.Context
 import androidx.room3.withWriteTransaction
+import com.novapixelstudios.resolve.planner.Ask
 import com.novapixelstudios.resolve.planner.BigDay
 import com.novapixelstudios.resolve.planner.Counts
 import com.novapixelstudios.resolve.planner.Day
@@ -291,51 +292,87 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
      * earlier quarter go on and count for this one. Returns the new target.
      */
     suspend fun plant(goal: Goal, target: Target, step: Step? = null, stepsOf: Long? = null): Long = write {
-        val goalId = put(goal)
+        // One that was let go is back with a new number.
+        val goalId = put(goal.copy(state = GoalState.ACTIVE))
         val id = put(target.copy(goalId = goalId))
         step?.let { t.put(it.copy(targetId = id).row()) }
-        stepsOf?.let { hand(it, id) }
+        stepsOf?.let { from -> t.target(from)?.let { hand(it.model(), id) } }
         id
     }
 
-    /** The steps of one target go on under another one. */
-    private suspend fun hand(from: Long, to: Long) =
-        t.allSteps().filter { it.targetId == from && !it.model().finished }.forEach { t.put(it.copy(targetId = to, stopped = false)) }
+    private suspend fun doneOf(targetId: Long) = t.allGains().filter { it.targetId == targetId }.sumOf { it.amount }
+    private suspend fun stepsOf(targetId: Long) = t.allSteps().map { it.model() }.filter { it.targetId == targetId }
+    private suspend fun stop(targetId: Long) = t.allSteps().filter { it.targetId == targetId }.forEach { t.put(it.copy(stopped = true)) }
+
+    /** The steps of one target go on under another one. A step that was stopped stays stopped, unless its whole target was. */
+    private suspend fun hand(from: Target, to: Long) = stepsOf(from.id).filter { !it.finished && (!it.stopped || from.state == TargetState.RELEASED) }
+        .forEach { t.put(it.copy(targetId = to, stopped = false).row()) }
 
     /** Follows one of the three ways out: the target and its steps change together. */
     suspend fun take(targetId: Long, way: Way) = write {
         val target = t.target(targetId)?.model() ?: throw RuleBroken("This target is gone")
-        val gains = t.allGains().filter { it.targetId == targetId }
-        val times = gains.filter { it.itemId != null }
-        val plan = Replan.apply(
-            way, target, t.allSteps().map { it.model() }.filter { it.targetId == targetId }, gains.sumOf { it.amount }, now.today(),
-            perTime = if (times.isEmpty()) null else times.sumOf { it.amount } / times.size, rest = settings.now.hours.restDays,
-        )
+        val plan = Replan.apply(way, target, stepsOf(targetId), doneOf(targetId), now.today(), perTime = usual(target), rest = settings.now.hours.restDays)
         t.put(plan.target.row())
         plan.steps.forEach { t.put(it.row()) }
     }
 
-    /** Closes a target at the end of its quarter. A habit goes on after it landed. What is released stops. */
-    suspend fun close(targetId: Long, state: TargetState) = write {
-        val row = t.target(targetId) ?: return@write
-        if (row.state != TargetState.ACTIVE.name) throw RuleBroken("This target is closed already")
-        t.put(row.copy(state = state.name))
-        if (state == TargetState.RELEASED) t.allSteps().filter { it.targetId == targetId }.forEach { t.put(it.copy(stopped = true)) }
+    // ---- quarters
+
+    /** What one session usually adds to each target. It looks at every quarter of the same goal, also at those of last year. */
+    fun usual(): Flow<Map<Long, Double>> = combine(t.goals(), t.targets(), t.gains()) { goals, targets, gains ->
+        targets.mapNotNull { target -> usual(target, goals, targets, gains)?.let { target.id to it } }.toMap()
     }
 
-    /** What is left goes into the next quarter, with the same steps. Returns the new target. */
-    suspend fun rollOver(targetId: Long): Long = write {
-        val old = t.target(targetId)?.model() ?: throw RuleBroken("This target is gone")
-        if (old.state != TargetState.ACTIVE) throw RuleBroken("This target is closed already")
-        val left = (old.amount - t.allGains().filter { it.targetId == targetId }.sumOf { it.amount }).coerceAtLeast(1.0)
-        t.put(old.copy(state = TargetState.ROLLED_OVER).row())
-        val next = maxOf(old.quarter.next, Quarter.of(now.today()))
+    private suspend fun usual(target: Target): Double? = usual(target.row(), t.allGoals(), t.allTargets(), t.allGains())
+
+    private fun usual(target: TargetRow, goals: List<GoalRow>, targets: List<TargetRow>, gains: List<GainRow>): Double? {
+        val title = goals.firstOrNull { it.id == target.goalId }?.title
+        val same = goals.filter { it.title == title }.map { it.id }.toSet()
+        val of = targets.filter { it.goalId in same && it.unit == target.unit }.map { it.id }.toSet()
+        return gains.filter { it.itemId != null && it.targetId in of }.map { it.amount }.takeIf { it.isNotEmpty() }?.average()
+    }
+
+    /**
+     * Closes targets at the end of their quarter. One that gets a number goes on in the next quarter, with the same steps, and
+     * one without stops. Whether a target landed is worked out here and never asked.
+     */
+    suspend fun closeQuarter(answers: Map<Long, Double?>) = write {
+        answers.forEach { (id, amount) ->
+            val old = t.target(id)?.model()?.takeIf { it.state == TargetState.ACTIVE } ?: return@forEach
+            val landed = doneOf(id) >= old.amount
+            t.put(old.copy(state = if (landed) TargetState.LANDED else if (amount != null) TargetState.ROLLED_OVER else TargetState.RELEASED).row())
+            if (amount != null) return@forEach goOn(old, amount)
+            stop(id)
+            // Nothing is planned for it any more, so the goal itself is over.
+            if (t.allTargets().none { it.goalId == old.goalId && it.state == TargetState.ACTIVE.name }) {
+                t.goal(old.goalId)?.let { t.put(it.copy(state = (if (landed) GoalState.LANDED else GoalState.RELEASED).name)) }
+            }
+        }
+    }
+
+    private suspend fun goOn(old: Target, amount: Double) {
+        val today = now.today()
+        val next = maxOf(old.quarter.next, Quarter.of(today))
         val goal = t.goal(old.goalId)!!.model()
         // A new year gets its own goal, so the old year keeps its record.
-        val goalId = if (goal.year == next.year) goal.id else put(goal.copy(id = 0, year = next.year))
-        val id = put(Target(goalId = goalId, title = Say.amount(left, old.unit), amount = left, unit = old.unit, quarter = next, start = maxOf(next.start, now.today())))
-        hand(targetId, id)
-        id
+        val goalId = if (goal.year == next.year) goal.id else sameIn(next.year, goal) ?: put(goal.copy(id = 0, year = next.year, state = GoalState.ACTIVE))
+        // It may be planned already. Then it keeps its own steps.
+        val there = t.allTargets().map { it.model() }.firstOrNull { it.goalId == goalId && it.quarter == next && it.state == TargetState.ACTIVE }
+        val base = there ?: old.copy(id = 0, goalId = goalId, quarter = next, start = maxOf(next.start, today), end = next.end)
+        val id = put(base.copy(amount = amount, title = if (amount == base.amount) base.title else Say.amount(amount, base.unit)))
+        if (there != null && stepsOf(id).any { !it.stopped && !it.finished }) stop(old.id) else hand(old, id)
+    }
+
+    private suspend fun sameIn(year: Int, goal: Goal): Long? = t.allGoals().firstOrNull { it.year == year && it.title == goal.title && it.state == GoalState.ACTIVE.name }?.id
+
+    /** Settles the numbers of a quarter. Where one is new, the steps of that target run as often as it needs. */
+    suspend fun planQuarter(amounts: Map<Long, Double>) = write {
+        amounts.forEach { (id, amount) ->
+            val target = t.target(id)?.model()?.takeIf { it.state == TargetState.ACTIVE && it.amount != amount } ?: return@forEach
+            val ask = Ask.of(target, stepsOf(id), amount, doneOf(id), now.today(), usual(target), settings.now.hours.restDays)
+            t.put(ask.target.row())
+            ask.steps.forEach { t.put(it.row()) }
+        }
     }
 
     suspend fun save(step: Step): Long = write { t.put(step.row()).takeIf { it > 0 } ?: step.id }
@@ -400,22 +437,22 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         t.put(goal.copy(state = GoalState.RELEASED.name))
         t.allTargets().filter { it.goalId == goalId && it.state == TargetState.ACTIVE.name }.forEach { target ->
             t.put(target.copy(state = TargetState.RELEASED.name))
-            t.allSteps().filter { it.targetId == target.id }.forEach { t.put(it.copy(stopped = true)) }
+            stop(target.id)
         }
     }
 
     /** A goal goes on in a new year: what is left of its last target rolls over, and one that landed starts again with the same number. */
     private suspend fun carryOver(goal: Goal, year: Int): Long? {
-        if (t.allGoals().any { it.year == year && it.title == goal.title && it.state == GoalState.ACTIVE.name }) return null
+        if (sameIn(year, goal) != null) return null
         val last = t.allTargets().map { it.model() }.filter { it.goalId == goal.id }.maxByOrNull { it.quarter }
         val goalId = put(goal.copy(id = 0, year = year, state = GoalState.ACTIVE))
         if (last == null) return goalId
-        val left = last.amount - t.allGains().filter { it.targetId == last.id }.sumOf { it.amount }
+        val left = last.amount - doneOf(last.id)
         val amount = if (left > 0) left else last.amount
         if (last.state == TargetState.ACTIVE) t.put(last.copy(state = if (left > 0) TargetState.ROLLED_OVER else TargetState.LANDED).row())
         val quarter = Quarter(year, 1)
         val id = put(Target(goalId = goalId, title = if (amount == last.amount) last.title else Say.amount(amount, last.unit), amount = amount, unit = last.unit, quarter = quarter, start = maxOf(quarter.start, minOf(now.today(), quarter.end))))
-        hand(last.id, id)
+        hand(last, id)
         return goalId
     }
 

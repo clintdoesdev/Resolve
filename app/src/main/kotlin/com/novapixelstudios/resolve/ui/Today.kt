@@ -105,6 +105,9 @@ fun TodayPage() {
             on != null -> NowCard(shell, on)
         }
         YearTurns(shell)
+        // In the last three days of a quarter it is time to close it.
+        val closing = shell.aims.filter { closes(it, today) && today >= it.target.end.minusDays(2) }
+        if (closing.isNotEmpty() && before.isEmpty() && yearToSign(today) == null) CloseRow(closing)
         if (d.signed) Progress(shell, list)
         FirstTime("ring", Guide.Ring, ready = d.signed && Guide.TOUR in settings.seen)
         FirstTime("call", Guide.Calling, ready = d.signed && on?.state == State.OPEN && on.start?.let { it <= shell.now.toLocalTime() } == true)
@@ -177,18 +180,7 @@ private fun Head(shell: Shell, name: String) {
 @Composable
 private fun LeftBehind(shell: Shell, items: List<Item>) {
     val date = items.minOfOrNull { it.day } ?: return
-    val look = LocalLook.current
-    val count = items.count { it.day == date }
-    Row(
-        Modifier.press { shell.nav.go(Route.Answer(day = date.route)) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Txt("${Say.things(count)} left from ${ago(date, shell.today)}", Type.title, color = look.emberInk)
-            Small("Give each one an answer first", color = look.emberInk)
-        }
-        Icon(Icons.ChevronRight, size = 20.dp, color = look.emberInk)
-    }
+    AskRow("${Say.things(items.count { it.day == date })} left from ${ago(date, shell.today)}", "Give each one an answer first") { shell.nav.go(Route.Answer(day = date.route)) }
 }
 
 @Composable

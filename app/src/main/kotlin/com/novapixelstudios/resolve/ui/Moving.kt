@@ -82,6 +82,19 @@ class Embers(count: Int = 20) {
     }
 }
 
+/** A row for something that waits for an answer. */
+@Composable
+fun AskRow(title: String, sub: String, onClick: () -> Unit) {
+    val look = LocalLook.current
+    Row(
+        Modifier.press(onClick = onClick).fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) { Txt(title, Type.title, color = look.emberInk); Small(sub, color = look.emberInk) }
+        Icon(Icons.ChevronRight, size = 20.dp, color = look.emberInk)
+    }
+}
+
 /** A row that leads somewhere, with what is behind it. */
 @Composable
 fun GoRow(icon: ImageVector, title: String, sub: String, done: Boolean = false, onClick: () -> Unit) {

@@ -48,7 +48,7 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean) {
     )
     if (aura > .01f) {
         drawCircle(
-            Brush.radialGradient(.5f to lens.light.mid.color(.50f * aura * a), .66f to lens.light.mid.color(.18f * aura * a), 1f to Color.Transparent, center = c, radius = r * 2f),
+            Brush.radialGradient(.5f to lens.mid.color(.50f * aura * a), .66f to lens.mid.color(.18f * aura * a), 1f to Color.Transparent, center = c, radius = r * 2f),
             r * 2f, c,
         )
     }
@@ -64,7 +64,7 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean) {
     clipPath(round) {
         if (glow > .01f && lens[Part.ARC] > .001f) drawLight(
             c + Offset(lens[Part.LIGHT_X] * px, lens[Part.LIGHT_Y] * px), lens[Part.LIGHT_RADIUS] * px, lens[Part.LIGHT_WIDTH] * px,
-            lens[Part.FROM], lens[Part.ARC], lens[Part.TAPER], lens.light.soft, lens.light.mid, lens.light.hot, a * glow.coerceAtMost(1f),
+            lens[Part.FROM], lens[Part.ARC], lens[Part.TAPER], lens.soft, lens.mid, lens.hot, a * glow.coerceAtMost(1f),
         )
     }
     // rim and highlight, lit from the upper left

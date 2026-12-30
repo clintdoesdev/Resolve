@@ -1,17 +1,22 @@
 package com.novapixelstudios.resolve.widgets
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
+import com.novapixelstudios.resolve.R
+import com.novapixelstudios.resolve.design.Accent
 import com.novapixelstudios.resolve.design.Look
 import com.novapixelstudios.resolve.planner.DayEnd
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-/** The two drawings a widget can not make from text. */
+/** The drawings a widget can not make from text. */
 internal object Pictures {
     /** The quiet part of a ring or a bar. */
     fun over(look: Look): Int = if (look.dark) 0x1FFFFFFF else 0x1A231228
@@ -30,6 +35,13 @@ internal object Pictures {
             c.drawArc(edge, edge, side - edge, side - edge, -90f, 360 * part.coerceAtMost(1f), false, p)
         }
         return picture
+    }
+
+    /** The glass on the card, in the light of another quarter. */
+    fun glass(context: Context, accent: Accent): Bitmap {
+        val plain = BitmapFactory.decodeResource(context.resources, R.drawable.widget_glass)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = accent.onGlass?.asAndroidColorFilter() }
+        return createBitmap(plain.width, plain.height).also { Canvas(it).drawBitmap(plain, 0f, 0f, paint) }
     }
 
     /** The last 39 days as lights, three lines of 13. */

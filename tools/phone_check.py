@@ -108,6 +108,13 @@ class Phone:
     def look(self, words, last=False):
         """Finds something by exactly these words, or else by words that hold them."""
         nodes = self.nodes()
+        if any("isn't responding" in n[0] and "Preview" not in n[0] and "RESOLVE" not in n[0] for n in nodes):
+            # The launcher of a slow emulator, not this app. Without a tap, its question stays on top of everything.
+            for text, _, (x1, y1, x2, y2) in nodes:
+                if text == "Wait":
+                    self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
+                    time.sleep(2)
+            return None
         hits = [n for n in nodes if words in n[:2]] or [n for n in nodes if words in n[0] or words in n[1]]
         return hits[-1 if last else 0] if hits else None
 

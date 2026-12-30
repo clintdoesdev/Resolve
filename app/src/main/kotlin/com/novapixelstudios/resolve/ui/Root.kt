@@ -54,6 +54,8 @@ import com.novapixelstudios.resolve.design.Backdrop
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.LensBox
 import com.novapixelstudios.resolve.design.LensDriver
+import com.novapixelstudios.resolve.design.Light
+import com.novapixelstudios.resolve.design.Lit
 import com.novapixelstudios.resolve.design.LocalCalm
 import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.MarbleLayer
@@ -65,6 +67,7 @@ import com.novapixelstudios.resolve.design.Tab
 import com.novapixelstudios.resolve.guide.PopUps
 import com.novapixelstudios.resolve.guide.spot
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.route
 import kotlinx.coroutines.delay
 
@@ -81,7 +84,14 @@ fun isDark(graph: Graph): Boolean {
     }
 }
 
-/** The whole app in one stack: the light, the pages, the glass that bends them, and what lies on top of the glass. */
+/** The light of this quarter, or the one that was chosen. */
+@Composable
+fun lightNow(graph: Graph): Light {
+    val settings by graph.settings.flow.live(graph.settings.now)
+    return Light.of(settings.lightOn(graph.now.today()))
+}
+
+/** The whole app: what it knows, and the theme with the light of the quarter. */
 @Composable
 fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item>) -> Unit = {}) = ResolveTheme(isDark(graph) || nav.top.night) {
     val scope = rememberCoroutineScope()
@@ -96,25 +106,35 @@ fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item
     LaunchedEffect(shell.today) { graph.store.history(shell.today).collect { shell.history = it } }
     Clock(shell)
     FirstOpenOfTheYear(shell)
+    FirstOpenOfTheQuarter(shell)
 
-    CompositionLocalProvider(LocalShell provides shell, LocalClock provides graph.now) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(LocalLook.current.bg)) {
-            val bottom = bottomInset()
-            glass.resize(maxWidth.value, maxHeight.value, bottom.value)
-            Place(shell)
-            LensBox(glass.lens, Modifier.fillMaxSize(), plain = settings.plainGlass == true) {
-                Backdrop(moodOf(nav.top))
-                // The first light is a page about the sky, and that stays while the sun is pulled up.
-                Box(if (nav.top == Route.FirstLight) Modifier.fillMaxSize() else Modifier.fillMaxSize().pullFade(glass)) { Pages(shell) }
-                MarbleLayer(glass)
-            }
-            OnTop(shell)
-            for (layer in shell.over) key(layer) { layer.content(this@BoxWithConstraints) }
-            Bottom(shell, Modifier.align(Alignment.BottomCenter))
-            PopUps(shell)
-            NoticeHost(shell.notice, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 20.dp, vertical = 12.dp)) { shell.notice = null }
-        }
+    // A page about another quarter has the light of that one.
+    val light = shell.lamps.lastOrNull()?.light ?: Light.of(settings.lightOn(shell.today))
+    glass.accent = light
+    Lit(light) {
+        CompositionLocalProvider(LocalShell provides shell, LocalClock provides graph.now) { Everything(shell, settings.plainGlass == true) }
     }
+}
+
+/** The light in the room, the pages, the glass that bends them, and what lies on top of the glass. */
+@Composable
+private fun Everything(shell: Shell, plain: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().background(LocalLook.current.bg)) {
+    val glass = shell.glass
+    val page = shell.nav.top
+    val bottom = bottomInset()
+    glass.resize(maxWidth.value, maxHeight.value, bottom.value)
+    Place(shell)
+    LensBox(glass.lens, Modifier.fillMaxSize(), plain = plain) {
+        Backdrop(moodOf(page))
+        // The first light is a page about the sky, and that stays while the sun is pulled up.
+        Box(if (page == Route.FirstLight) Modifier.fillMaxSize() else Modifier.fillMaxSize().pullFade(glass)) { Pages(shell) }
+        MarbleLayer(glass)
+    }
+    OnTop(shell)
+    for (layer in shell.over) key(layer) { layer.content(this) }
+    Bottom(shell, Modifier.align(Alignment.BottomCenter))
+    PopUps(shell)
+    NoticeHost(shell.notice, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 20.dp, vertical = 12.dp)) { shell.notice = null }
 }
 
 /** Follows the clock to the minute, and catches up when the app comes back. */
@@ -209,6 +229,10 @@ private fun PageOf(page: Route) = when (page) {
     is Route.StepForm -> StepFormPage(page.target, page.step)
     is Route.Review -> ReviewPage(page.target)
     Route.Week -> WeekPage()
+    is Route.Turn -> TurnPage(page.opening)
+    is Route.CloseQuarter -> CloseQuarterPage(Quarter(page.year, page.quarter))
+    is Route.PlanQuarter -> PlanQuarterPage(Quarter(page.year, page.quarter))
+    Route.QuarterLight -> QuarterLightPage()
     Route.Record -> RecordPage()
     Route.Streak -> StreakPage()
     Route.Activity -> ActivityPage()

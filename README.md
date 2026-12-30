@@ -29,6 +29,10 @@ Every day you close adds a link to a chain, and so does a rest day you planned. 
 
 Activity counts what got done, never what was planned: a light for every day of the year, the hours behind it, and a chain for each goal. When a chain of three days or more would end tonight, the app says so once, half an hour before closing time.
 
+## A quarter
+
+Each of the four quarters has its own light, and the app changes into it by itself. At the end every goal gets an answer: it carries on, it changes, or it stops. Then the next quarter is planned in weeks. Slide a number, and see what it takes out of the hours you have.
+
 ## The end of a year
 
 On the last evening RESOLVE looks back: the days you closed, the longest run, where the hours went, and what never stopped moving. You can write a letter that stays sealed until next December. After midnight you pull the sun up, choose three goals at most, and sign the new year.

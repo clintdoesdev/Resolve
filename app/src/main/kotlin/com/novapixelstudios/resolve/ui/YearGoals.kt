@@ -213,7 +213,7 @@ fun YearSignPage(year: Int, keep: List<Long>, carry: List<Long>, leave: List<Lon
         foot = {
             Column(Modifier.arrive(done, 2200), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
                 Caption("Signed", "Four quarters, one light each.\n" + if (started) "Today is day ${shell.today.dayOfYear}." else "It starts on ${Say.weekday(LocalDate.of(year, 1, 1))}.", size = 40)
-                Pill(if (started) "Open day ${shell.today.dayOfYear}" else "Done", Modifier.fillMaxWidth()) { shell.nav.start(Route.Today) }
+                Pill("Plan Q1", Modifier.fillMaxWidth()) { shell.nav.start(Route.Goals); shell.nav.go(Route.PlanQuarter(year, 1)) }
             }
         },
         onTop = { room ->

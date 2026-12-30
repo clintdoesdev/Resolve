@@ -10,12 +10,15 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.createBitmap
 import com.novapixelstudios.resolve.data.Now
 import com.novapixelstudios.resolve.data.SavedPlan
+import com.novapixelstudios.resolve.design.Accent
 import com.novapixelstudios.resolve.design.Bead
 import com.novapixelstudios.resolve.design.ChainInk
+import com.novapixelstudios.resolve.design.Light
 import com.novapixelstudios.resolve.design.Links
 import com.novapixelstudios.resolve.design.Look
 import com.novapixelstudios.resolve.design.handFont
@@ -32,9 +35,9 @@ import java.time.LocalDate
  * Everything RESOLVE puts in the notification shade.
  *
  * The channels have no sound of their own: Android fixes a channel's sound the day it is made, so the app does its own
- * ringing and the volume can climb.
+ * ringing and the volume can climb. Their colour is the [light] of the quarter.
  */
-class Notices(private val context: Context, private val now: Now, private val doors: Doors, private val say: Say) {
+class Notices(private val context: Context, private val now: Now, private val doors: Doors, private val say: Say, private val light: () -> Light) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     init {
@@ -98,7 +101,7 @@ class Notices(private val context: Context, private val now: Now, private val do
 
     private fun base(channel: String) = NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_stat_resolve)
-        .setColor(EMBER)
+        .setColor(Accent.of(light()).color.toArgb())
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setLocalOnly(false)
         // Android may keep a service's notification back for ten seconds, and the alarm's screen with it.
@@ -209,7 +212,7 @@ class Notices(private val context: Context, private val now: Now, private val do
         val r = 52f
         return createBitmap(800, 220).also {
             Links.draw(
-                Canvas(it), (800 - Links.width(7, r)) / 2, 110f, r, beads, ChainInk.of(if (night) Look.Dark else Look.Light, slab = false), part = .12f,
+                Canvas(it), (800 - Links.width(7, r)) / 2, 110f, r, beads, ChainInk.of((if (night) Look.Dark else Look.Light).lit(light()), slab = false), part = .12f,
                 letters = (6L downTo 0L).joinToString("") { back -> date.minusDays(back).dayOfWeek.name.take(1) }, font = handFont(context),
             )
         }
@@ -252,7 +255,6 @@ class Notices(private val context: Context, private val now: Now, private val do
         internal const val ITEM = "item"
         internal const val THE_DAY = "the-day"
         private const val SAVE = 4
-        private const val EMBER = 0xFFFF6B2C.toInt()
 
         internal fun idOf(itemId: Long): Int = (itemId % Int.MAX_VALUE).toInt()
     }

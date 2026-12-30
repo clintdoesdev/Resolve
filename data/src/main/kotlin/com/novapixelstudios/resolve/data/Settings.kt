@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.novapixelstudios.resolve.planner.Hours
 import com.novapixelstudios.resolve.planner.Jar
+import com.novapixelstudios.resolve.planner.Quarter
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +47,10 @@ data class Settings(
     val jar: Jar = Jar(),
     /** The code that ends an alarm, for items that ask for it. */
     val stopCode: String? = null,
-)
+) {
+    /** The quarter whose light the app has on [date], from 1 to 4. */
+    fun lightOn(date: LocalDate): Int = light ?: Quarter.of(date).number
+}
 
 /**
  * Settings live in storage that opens before the first unlock, because an alarm after a restart has to know the quiet

@@ -92,7 +92,7 @@ class Guide(private val shell: Shell) {
 
     /** Forgets what was shown, so every pop-up comes by again. */
     fun replay() {
-        shell.graph.settings.update { it.copy(seen = emptySet()) }
+        shell.graph.settings.update { it.copy(seen = it.seen.filter { name -> Moments.any(name::startsWith) }.toSet()) }
         shell.nav.start(Route.Today)
         tour()
     }
@@ -118,6 +118,9 @@ class Guide(private val shell: Shell) {
     companion object {
         const val TOUR = "tour"
 
+        /** These are remembered in the same place, but are not tips: a year that has begun, a quarter that was opened or planned. */
+        private val Moments = listOf("light-", "turn-", "plan-")
+
         val Ring = Tip("ring", "One ring for the whole day", "It fills each time you finish, move or drop something. When it is whole, the day is resolved.", Route.Today)
         val Tour = listOf(
             Tip("now", "Your day starts here", "Each morning you pick what matters and sign it. After that, this card shows what is on now.", Route.Today),
@@ -135,6 +138,7 @@ class Guide(private val shell: Shell) {
         val Timing = Tip("clock", "The ring is the time left", "It keeps counting on your lock screen, so you can leave the app.")
         val Answering = Tip("answers", "One answer for each thing", "Done, moved or dropped. Nothing is left hanging, and a move is never held against you.")
         val Sliding = Tip(null, "Slide to look back", "Every link is a day you closed. A rest day keeps the chain, and every seven days earn a spare link that holds it when you miss one.")
+        val Weeks = Tip("weeks", "What a number costs", "Slide a number and see what it takes out of a week. Your steps change with it, and nothing counts until you sign.")
         val Pacing = Tip("ways", "Three honest ways out", "Do more, take longer or aim lower. Pick one and your plan changes with it.")
     }
 }

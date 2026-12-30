@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.planner.Counts
 import com.novapixelstudios.resolve.planner.Goal
+import com.novapixelstudios.resolve.planner.GoalState
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Level
 import com.novapixelstudios.resolve.planner.Proof
@@ -328,21 +329,59 @@ class StoreTest {
     fun `closing a quarter`() = runBlocking {
         val aim = planted()
         store.addGain(aim.target.id, 30.0)
+        store.save(aim.steps.single().copy(id = 0, title = "Gym", stopped = true))
         now.time = LocalDate.of(2027, 3, 30).atTime(18, 0)
-        val next = store.rollOver(aim.target.id)
-        assertFailsWith<RuleBroken> { store.rollOver(aim.target.id) }
+        store.closeQuarter(mapOf(aim.target.id to 6.0))
+        // Asked again, there is nothing left to close.
+        store.closeQuarter(mapOf(aim.target.id to 6.0))
         val all = store.aims().first()
+        assertEquals(2, all.size)
         val old = all.single { it.target.id == aim.target.id }
-        val new = all.single { it.target.id == next }
+        val new = all.single { it.target.id != aim.target.id }
         assertEquals(TargetState.ROLLED_OVER, old.target.state)
         assertEquals(6.0, new.target.amount)
         assertEquals("Six runs", new.target.title)
         assertEquals(Quarter(2027, 2), new.target.quarter)
-        assertEquals("Run 5 km", new.steps.single().title, "the habit goes on")
+        assertEquals(LocalDate.of(2027, 4, 1), new.target.start)
+        assertEquals("Run 5 km", new.steps.single().title, "the habit goes on, and what was stopped stays stopped")
         assertEquals(30.0, old.done, "and the old quarter keeps its number")
 
-        store.close(next, TargetState.RELEASED)
-        assertTrue(store.steps().first().single().stopped)
+        store.closeQuarter(mapOf(new.target.id to null))
+        assertTrue(store.steps().first().all { it.stopped })
+        val over = store.aims().first().single { it.target.id == new.target.id }
+        assertEquals(TargetState.RELEASED, over.target.state)
+        assertEquals(GoalState.RELEASED, over.goal.state)
+        store.plant(over.goal, over.target.copy(id = 0, quarter = Quarter(2027, 3), state = TargetState.ACTIVE))
+        assertEquals(GoalState.ACTIVE, store.goals().first().single().state)
+    }
+
+    @Test
+    fun `a target that landed goes on with a new number, or into a plan that is there`() = runBlocking {
+        val aim = planted()
+        store.addGain(aim.target.id, 37.0)
+        val q2 = store.plant(aim.goal, Target(goalId = 0, title = "20 runs", amount = 20.0, unit = "runs", quarter = Quarter(2027, 2)))
+        now.time = LocalDate.of(2027, 3, 31).atTime(18, 0)
+        store.closeQuarter(mapOf(aim.target.id to 45.0))
+        val all = store.aims().first()
+        assertEquals(TargetState.LANDED, all.single { it.target.id == aim.target.id }.target.state)
+        val next = all.single { it.target.id == q2 }
+        assertEquals("45 runs" to 45.0, next.target.title to next.target.amount)
+        assertEquals("Run 5 km", next.steps.single().title)
+        assertEquals(2, all.size)
+    }
+
+    @Test
+    fun `planning a quarter changes the steps with the number`() = runBlocking {
+        val aim = planted()
+        val days = aim.steps.single().days
+        store.planQuarter(mapOf(aim.target.id to aim.target.amount))
+        assertEquals(days, store.steps().first().single().days)
+        now.time = LocalDate.of(2027, 1, 2).atTime(9, 0)
+        store.planQuarter(mapOf(aim.target.id to 65.0))
+        val new = store.aims().first().single()
+        assertEquals("65 runs", new.target.title)
+        assertTrue(new.steps.single().days.size >= 5)
+        assertTrue(new.steps.single().days.containsAll(days))
     }
 
     @Test
@@ -351,11 +390,12 @@ class StoreTest {
         val q4 = store.plant(aim.goal, aim.target.copy(id = 0, quarter = Quarter(2027, 4), start = LocalDate.of(2027, 10, 1), end = LocalDate.of(2027, 12, 31)), stepsOf = aim.target.id)
         assertEquals(q4, store.steps().first().single().targetId, "the steps count for the new quarter now")
         now.time = LocalDate.of(2027, 12, 29).atTime(18, 0)
-        val next = store.rollOver(q4)
-        val new = store.aims().first().single { it.target.id == next }
-        assertEquals(2028, new.goal.year)
+        store.closeQuarter(mapOf(q4 to 36.0))
+        val new = store.aims().first().single { it.goal.year == 2028 }
         assertEquals("Half marathon", new.goal.title)
         assertEquals(Quarter(2028, 1), new.target.quarter)
+        assertEquals(LocalDate.of(2028, 1, 1), new.target.start)
+        assertEquals("Run 5 km", new.steps.single().title)
     }
 
     @Test

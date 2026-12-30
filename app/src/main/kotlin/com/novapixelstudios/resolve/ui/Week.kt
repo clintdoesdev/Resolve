@@ -64,9 +64,6 @@ import kotlinx.coroutines.withContext
 fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 fun weekNumber(date: LocalDate): Int = date.get(WeekFields.ISO.weekOfWeekBasedYear())
 
-/** A target gets its answer in its last seven days, or as soon as they are over. */
-fun closes(aim: Aim, today: LocalDate): Boolean = aim.target.state == TargetState.ACTIVE && today >= aim.target.end.minusDays(6)
-
 /** Fifteen minutes on a Sunday: what happened, which goals slip, and what the next week looks like. */
 @Composable
 fun WeekPage() {
@@ -93,7 +90,7 @@ fun WeekPage() {
             shell.tick()
             shell.nav.back()
         }
-        if (closing.isNotEmpty()) Small("${Say.things(closing.size, "target")} still ${if (closing.size == 1) "needs" else "need"} an answer")
+        if (closing.isNotEmpty()) Small("Close ${quarter.name} first")
     }) {
         BackBar("Week ${weekNumber(today)}")
         if (past.isEmpty()) Headline("Nothing on", "this week yet") else Headline("${Say.count(done)} done,", if (open > 0) "${Say.count(open).lowercase()} still open" else if (moved > 0) "${Say.count(moved).lowercase()} moved or dropped" else "nothing moved")
@@ -121,10 +118,7 @@ fun WeekPage() {
             }
         }
 
-        if (closing.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Section("Close ${quarter.name}", Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
-            closing.forEach { Closing(shell, it, last = closing.size == 1, landed = closed.any { c -> c.target.state == TargetState.LANDED }) }
-        }
+        if (closing.isNotEmpty()) CloseRow(closing)
         if (closing.isEmpty() && closed.isNotEmpty() && today >= quarter.end.minusDays(6)) ShareQuarter(shell, quarter)
 
         val live = shell.aims.filter { it.target.state == TargetState.ACTIVE && it !in closing && it.target.start <= today }
@@ -168,42 +162,6 @@ fun WeekPage() {
             }
         }
     }
-}
-
-/** One target and its three answers. */
-@Composable
-private fun Closing(shell: Shell, aim: Aim, last: Boolean, landed: Boolean) {
-    val look = LocalLook.current
-    val reached = aim.done >= aim.target.amount
-    val left = aim.target.amount - aim.done
-    fun close(what: suspend () -> Unit, good: Boolean, says: String) {
-        shell.act {
-            what()
-            // The chord is only for a quarter that is closed with something to show for it.
-            if (last && (good || landed)) shell.sound.play(Sound.DAY_RESOLVED) else shell.tick()
-            shell.say(says)
-        }
-    }
-    Card(radius = 30.dp, padding = PaddingValues(18.dp), gap = 14.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Txt(aim.goal.title, type(21, 560, 1.15f, -.01f))
-            Small("${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}${if (reached) ". It landed." else ", ${Say.number(left)} short."}", size = 15)
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            if (reached) Answer(Icons.Check, "Landed", look.limeWash, look.limeInk) { close({ shell.store.close(aim.target.id, TargetState.LANDED) }, true, "${aim.goal.title} landed") }
-            else Answer(Icons.ArrowRight, "Roll over", look.violetWash, look.violetInk) { close({ shell.store.rollOver(aim.target.id) }, false, "${Say.number(left)} ${aim.target.unit} go into ${aim.target.quarter.next.name}") }
-            Answer(Icons.Close, "Release", look.card2, look.ink) { close({ shell.store.close(aim.target.id, TargetState.RELEASED) }, false, "${aim.goal.title} is released") }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.Answer(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, wash: Color, ink: Color, onClick: () -> Unit) = Row(
-    Modifier.weight(1f).press(once = true, onClick = onClick).heightIn(min = 54.dp).clip(CircleShape).background(wash).padding(horizontal = 12.dp),
-    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-) {
-    Icon(icon, size = 19.dp, color = ink)
-    Txt(text, type(16, 550), color = ink, lines = 1)
 }
 
 /** The quarter as a picture, ready to post. */

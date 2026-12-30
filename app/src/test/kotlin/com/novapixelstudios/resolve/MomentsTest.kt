@@ -230,4 +230,44 @@ class MomentsTest {
             tap("Keep it"); pass(5200); keep("75-resolved")
         }
     }
+
+    private fun choose(text: String, which: Int) = rule.onAllNodes(hasText(text))[which].performSemanticsAction(SemanticsActions.OnClick).also { pass(700) }
+    private fun scroll(dp: Float) = rule.onAllNodes(isRoot()).onFirst().run {
+        performTouchInput { down(center) }
+        for (i in 1..10) { performTouchInput { moveBy(Offset(0f, -dp / 10 * density)) }; pass(20) }
+        performTouchInput { up() }
+        pass(900)
+    }
+
+    /** The last evening of a quarter, and the first morning of the next one. */
+    @Test fun quarter() {
+        runBlocking { Seed.year(app, java.time.LocalDate.of(2027, 3, 31)) }
+        app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Goals)).use {
+            pass(2500)
+            tap("Close Q1"); pass(2200); keep("80-close")
+            choose("Change", 2)
+            rule.onNode(hasContentDescription("New portfolio in Q2")).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }; pass(500)
+            choose("Let go", 1)
+            scroll(400f); keep("81-close-answered")
+            tap("Close Q1"); pass(3000); keep("82-plan")
+            rule.onNode(hasContentDescription("Half marathon in Q2")).performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }; pass(900); keep("83-plan-too-much")
+            rule.onNode(hasContentDescription("Half marathon in Q2")).performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }; pass(900)
+            tap("Sign Q2"); pass(2500); keep("84-goals")
+        }
+        val aims = runBlocking { app.graph.store.aims().first() }.filter { it.target.quarter.number == 2 }
+        kotlin.test.assertEquals(listOf("Half marathon" to 52.0, "New portfolio" to 6.0), aims.map { it.goal.title to it.target.amount })
+        kotlin.test.assertEquals(4, aims.first().steps.single().days.size)
+
+        app.now.time = java.time.LocalDate.of(2027, 4, 1).atTime(7, 2)
+        ActivityScenario.launch<MainActivity>(AppDoors(app).to(Route.Today)).use {
+            pass(1500); keep("85-turn-1")
+            pass(700); keep("85-turn-2")
+            pass(500); keep("85-turn-3")
+            pass(700); keep("85-turn-4")
+            pass(3500); keep("85-turn-5")
+            rule.onNode(hasContentDescription("The year")).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }; pass(3500); keep("86-turn-back")
+            rule.onNode(hasContentDescription("The year")).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }; pass(4500); keep("87-turn-on")
+        }
+    }
 }

@@ -116,3 +116,10 @@ fun ResolveTheme(dark: Boolean, light: Light = Light.EMBER, content: @Composable
     val look = remember(dark, light) { (if (dark) Look.Dark else Look.Light).lit(light) }
     CompositionLocalProvider(LocalLook provides look, LocalCalm provides calm, content = content)
 }
+
+/** The same theme in the light of another quarter. */
+@Composable
+fun Lit(light: Light, content: @Composable () -> Unit) {
+    val look = LocalLook.current
+    CompositionLocalProvider(LocalLook provides remember(look, light) { look.lit(light) }, content = content)
+}

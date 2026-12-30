@@ -16,6 +16,7 @@ import com.novapixelstudios.resolve.data.RingRow
 import com.novapixelstudios.resolve.data.SavedPlan
 import com.novapixelstudios.resolve.data.SettingsStore
 import com.novapixelstudios.resolve.data.Store
+import com.novapixelstudios.resolve.design.Light
 import com.novapixelstudios.resolve.planner.Due
 import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Plan
@@ -69,7 +70,7 @@ class Alarms(
     /** When each item last rang, also when that could not be written down. Without it, the same call would come again at once. */
     private val rung = ConcurrentHashMap<Long, LocalDateTime>()
     private val keys = context.createDeviceProtectedStorageContext().getSharedPreferences("alarms", Context.MODE_PRIVATE)
-    val notices = Notices(context, now, doors, Say(now))
+    val notices = Notices(context, now, doors, Say(now)) { Light.of(settings.now.lightOn(now.today())) }
 
     private val sounding = MutableStateFlow<Ringing?>(null)
     val ringing: StateFlow<Ringing?> = sounding

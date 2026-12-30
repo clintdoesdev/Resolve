@@ -46,7 +46,7 @@ object Replan {
     }
 
     /** Makes [steps] run [want] times a week together. */
-    private fun times(steps: List<Step>, want: Int, rest: Set<DayOfWeek>): List<Step> {
+    internal fun times(steps: List<Step>, want: Int, rest: Set<DayOfWeek>): List<Step> {
         val days = steps.associateTo(LinkedHashMap()) { it.id to it.days }
         fun total() = days.values.sumOf { it.size }
         while (total() < want) {

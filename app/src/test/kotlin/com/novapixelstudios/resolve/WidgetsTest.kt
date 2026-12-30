@@ -66,6 +66,18 @@ class WidgetsTest {
 
     private fun save(name: String, picture: Bitmap) = File(File(folder!!, "widgets").apply { mkdirs() }, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
+    @Test fun `the card on the home screen has the light of the quarter`() {
+        runBlocking { Seed.fill(app) }
+        for (theme in listOf(Theme.DARK, Theme.LIGHT)) for (light in 1..4) {
+            app.graph.settings.update { it.copy(theme = theme, light = light) }
+            val now = place(NowReceiver::class.java, R.layout.widget_now)
+            assertTrue("Edit video script" in words(now), words(now))
+            keep("light-${theme.name.lowercase()}-$light-now", now, 250, 170)
+            keep("light-${theme.name.lowercase()}-$light-year", place(YearReceiver::class.java, R.layout.widget_year), 250, 110)
+            keep("light-${theme.name.lowercase()}-$light-chain", place(ChainReceiver::class.java, R.layout.widget_chain), 250, 110)
+        }
+    }
+
     @Test fun `what is on now, the ring, the year and quick add`() {
         runBlocking { Seed.fill(app) }
         for (theme in listOf(Theme.DARK, Theme.LIGHT)) {

@@ -3,6 +3,7 @@ package com.novapixelstudios.resolve.planner
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 /** A goal for the year, with the one line that says why it matters. */
 data class Goal(
@@ -79,7 +80,9 @@ data class Quarter(val year: Int, val number: Int) : Comparable<Quarter> {
 
     val start: LocalDate get() = LocalDate.of(year, number * 3 - 2, 1)
     val end: LocalDate get() = start.plusMonths(3).minusDays(1)
+    val days: Int get() = start.until(end.plusDays(1), ChronoUnit.DAYS).toInt()
     val next: Quarter get() = if (number == 4) Quarter(year + 1, 1) else Quarter(year, number + 1)
+    val before: Quarter get() = if (number == 1) Quarter(year - 1, 4) else Quarter(year, number - 1)
     val name: String get() = "Q$number"
 
     /** Quarters are reviewed in their last seven days. */

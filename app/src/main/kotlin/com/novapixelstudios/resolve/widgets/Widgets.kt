@@ -103,7 +103,8 @@ object Widgets {
             Theme.LIGHT -> false
             Theme.AUTO -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
-        return Glimpse(now, graph.now.ms(), if (dark) Look.Dark else Look.Light, day, store.items(today).first(), s.hours.restsOn(today, day), store.history(today).first())
+        val look = (if (dark) Look.Dark else Look.Light).lit(Light.of(s.lightOn(today)))
+        return Glimpse(now, graph.now.ms(), look, day, store.items(today).first(), s.hours.restsOn(today, day), store.history(today).first())
     }
 
     internal fun draw(context: Context, kind: Class<*>, g: Glimpse): RemoteViews = when (kind) {
@@ -121,6 +122,13 @@ object Widgets {
     private fun now(context: Context, g: Glimpse) = RemoteViews(context.packageName, R.layout.widget_now).apply {
         val item = g.on
         val signed = g.day.signed
+        if (g.look.accent.light != Light.EMBER) {
+            setInt(android.R.id.background, "setBackgroundResource", when (g.look.accent.light) { Light.ROSE -> R.drawable.widget_rose; Light.SUN -> R.drawable.widget_sun; else -> R.drawable.widget_ice })
+            setImageViewBitmap(R.id.glass, Pictures.glass(context, g.look.accent))
+        } else {
+            setInt(android.R.id.background, "setBackgroundResource", R.drawable.widget_ember)
+            setImageViewResource(R.id.glass, R.drawable.widget_glass)
+        }
         fun buttons(first: String, onFirst: PendingIntent, second: String, onSecond: PendingIntent) {
             setTextViewText(R.id.first, first); setOnClickPendingIntent(R.id.first, onFirst)
             setTextViewText(R.id.second, second); setOnClickPendingIntent(R.id.second, onSecond)

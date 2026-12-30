@@ -328,14 +328,60 @@ class AppTest {
         welcomed()
         app.now.time = java.time.LocalDate.of(2027, 3, 28).atTime(18, 0)
         open(Route.Week) {
-            sees("Close Q1")
-            repeat(3) { press("Roll over"); settle() }
-            missing("Close Q1")
-            rule.onNode(hasText("Q1 on one card")).assertExists()
+            sees("Close Q1 first")
+            press("Close Q1")
+            settle()
+            sees("fell short")
+            // The first one is let go, and the others go on with what is left of them.
+            soon { rule.onAllNodes(hasText("Let go")).onFirst().performSemanticsAction(SemanticsActions.OnClick) }
+            settle()
+            sees("It ends here")
+            press("Close Q1")
+            settle()
+            sees("Q2 asks for")
         }
         val all = now { store.aims().first() }
-        assertEquals(3, all.count { it.target.state == TargetState.ROLLED_OVER })
-        assertEquals(3, all.count { it.target.state == TargetState.ACTIVE && it.target.quarter.number == 2 })
+        assertEquals(1, all.count { it.target.state == TargetState.RELEASED })
+        assertEquals(2, all.count { it.target.state == TargetState.ROLLED_OVER })
+        val next = all.filter { it.target.state == TargetState.ACTIVE && it.target.quarter.number == 2 }
+        assertEquals(2, next.size)
+
+        open(Route.PlanQuarter(2027, 2)) {
+            val aim = next.first { it.steps.any { step -> step.days.isNotEmpty() } }
+            rule.onNode(hasContentDescription("${aim.goal.title} in Q2")).performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+            settle()
+            press("Sign Q2")
+            settle()
+            sees("Q2 is signed")
+            soon { assertTrue(now { store.aims().first() }.single { it.target.id == aim.target.id }.target.amount != aim.target.amount) }
+        }
+        assertTrue("plan-2027-2" in app.graph.settings.now.seen)
+    }
+
+    @Test fun `a new quarter opens once, with its own light`() {
+        now { Seed.fill(app) }
+        welcomed("weeks")
+        app.now.time = java.time.LocalDate.of(2027, 4, 2).atTime(8, 0)
+        open(Route.Today) {
+            settle(60)
+            sees("Q2 is open")
+            press("Plan Q2")
+            settle()
+            sees("for Q2")
+        }
+        open(Route.Today) { settle(20); missing("Q2 is open") }
+        open(Route.QuarterLight) {
+            sees("Rose")
+            soon { rule.onNode(hasContentDescription("Ice")).performSemanticsAction(SemanticsActions.OnClick) }
+            settle()
+            assertEquals(4, app.graph.settings.now.light)
+            press("Change with the quarter")
+            settle()
+            assertEquals(null, app.graph.settings.now.light)
+        }
+        // The tips can be asked for again without opening the quarter again.
+        open(Route.Settings) { press("Show the tips again"); settle() }
+        assertTrue("turn-2027-2" in app.graph.settings.now.seen)
     }
 
     // ---- the alarm
@@ -500,7 +546,7 @@ class AppTest {
             pass(4500)
             sees("Signed")
             sees("It starts on Saturday.")
-            press("Done")
+            press("Plan Q1")
             pass(800)
         }
         assertTrue(now { store.year(2028).first() }.signed)

@@ -64,6 +64,13 @@ The day itself has three more: signing in the morning, closing time and every ha
 - `History` holds every day so far. It is loaded once, in `Shell.history`, and the chain, the record, the activity, the year book and the widgets read from it.
 - A light for a day is how much got done, never how much was planned.
 
+## A quarter and its light
+
+- Every quarter has a light: ember, rose, sun, ice. `Look.lit` puts it where ember is, so `look.ember`, `look.emberWash` and the glass already have it. Never write a colour of a light into a page. `InLightOf` gives a page the light of another quarter.
+- Lime for done and violet for moved stay the same all year.
+- A quarter is closed on one page, with one answer for each target. Whether it landed is worked out in the store and never asked.
+- `Ask` works out what a number costs in a week. A number that stays leaves the steps of its owner alone.
+
 ## The turn of a year
 
 On 31 December the Today page leads to the last evening, and the first time the app is open in a new year it starts with the first light, once (`seen` has `light-2027`). `YearNote` keeps the letter and the signature. A sealed letter can not be opened before 31 December: the store refuses to change it, and the page does not show it. A year is signed for three goals at most. Pages of a year that has too little in it are left out, and never filled up.
@@ -81,7 +88,7 @@ Taps, sliders, swipes, pages, the glass, moving, dropping and saving are silent.
 ## Look
 
 - Dark comes first, and light has to be as good. Colours are in `Look.kt`.
-- Three colours have one meaning each: ember needs you now, lime is done, violet is moved. An icon or a position always says the same thing.
+- Three colours have one meaning each: ember, or the light of the quarter, needs you now, lime is done, violet is moved. An icon or a position always says the same thing.
 - Headlines are two lines, light and then bold. Every time and count uses even figures (`figures = true`).
 - One big button on a page, at the bottom. Nothing to touch is smaller than 48 dp.
 - A button that writes something ignores a second press right after the first (`Modifier.press(once = true)`, which every `Pill` has).

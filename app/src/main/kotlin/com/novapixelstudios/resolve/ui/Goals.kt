@@ -69,7 +69,7 @@ fun GoalsPage() {
 
     Page(tabs = true, gap = 16.dp) {
         TabTitle("${today.year}") { RoundButton(Icons.Plus, "Add a goal", iconSize = 22.dp) { shell.nav.go(Route.GoalForm()) } }
-        Box(Modifier.align(Alignment.CenterHorizontally).size(300.dp), Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterHorizontally).press("Turn the year") { shell.nav.go(Route.Turn()) }.size(300.dp), Alignment.Center) {
             YearDial(today, ends, look, Modifier.fillMaxSize())
             Column(Modifier.clearAndSetSemantics { contentDescription = "Day ${today.dayOfYear} of ${today.lengthOfYear()}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Txt("${today.dayOfYear}", type(66, 300, 1f, -.045f, figures = true))
@@ -86,12 +86,11 @@ fun GoalsPage() {
             val letter by remember(past) { shell.store.year(past) }.live(null)
             if (letter?.opensToday(today) == true) GoRow(Icons.Mail, "Your letter is open", "You wrote it for the end of $past") { shell.nav.go(Route.Letter(past)) }
         }
-        if (quarter.closingOn(today) && now.isNotEmpty() || now.any { it.target.end < today }) Row(
-            Modifier.press { shell.nav.go(Route.Week) }.fillMaxWidth().surface(RoundedCornerShape(24.dp), look.emberWash, shade = false).padding(horizontal = 18.dp, vertical = 15.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) { Txt("Close ${quarter.name}", Type.title, color = look.emberInk); Small("Every target gets an answer, the way every day does", color = look.emberInk) }
-            Icon(Icons.ChevronRight, size = 20.dp, color = look.emberInk)
+        val closing = shell.aims.filter { closes(it, today) }
+        if (closing.isNotEmpty()) CloseRow(closing)
+        val plan = quarterToPlan(today)
+        if (plan != null && closing.none { it.target.quarter < plan } && planKey(plan) !in shell.settings.seen && active.any { it.target.quarter == plan }) {
+            GoRow(Icons.Sliders, "Plan ${plan.name} in weeks", "What it asks for, against the hours you have") { shell.nav.go(Route.PlanQuarter(plan.year, plan.number)) }
         }
         if (now.isEmpty() && later.isEmpty()) {
             Headline("No goals yet.", "What is this year for?", size = 28)

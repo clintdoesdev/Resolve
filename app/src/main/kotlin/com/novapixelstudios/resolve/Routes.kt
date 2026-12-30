@@ -62,6 +62,13 @@ sealed interface Route : NavKey {
     /** The goals a year keeps, the ones that come along from the year before, and the ones it lets go. */
     @Serializable data class YearSign(val year: Int, val keep: List<Long>, val carry: List<Long>, val leave: List<Long>) : Route
 
+    // a quarter
+    /** The year as a wheel. With [opening] it turns into the quarter that has just begun. */
+    @Serializable data class Turn(val opening: Boolean = false) : Route
+    @Serializable data class CloseQuarter(val year: Int, val quarter: Int) : Route
+    @Serializable data class PlanQuarter(val year: Int, val quarter: Int) : Route
+    @Serializable data object QuarterLight : Route
+
     // settings
     @Serializable data object Settings : Route
     @Serializable data object DayShape : Route
@@ -74,7 +81,7 @@ sealed interface Route : NavKey {
     /** These pages move the glass themselves. */
     val placesGlass: Boolean
         get() = when (this) {
-            Welcome, is Focus, is Resolved, Streak, is Milestones, Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign -> true
+            Welcome, is Focus, is Resolved, Streak, is Milestones, Eve, FirstLight, is YearBook, is Letter, is YearGoals, is YearSign, is Turn, QuarterLight -> true
             else -> false
         }
 

@@ -102,28 +102,28 @@ private val grain: ShaderBrush by lazy {
     ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
 }
 
-/** The page behind everything. It changes light when the mood of the screen changes. */
+/** The page behind everything. It changes light with the mood of the screen, and with the quarter. */
 @Composable
 fun Backdrop(mood: Mood, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val rooms = if (look.dark) DarkRooms else LightRooms
-    val turn = look.accent.turn
+    val now = mood to look.accent.turn
     val calm = LocalCalm.current
-    var from by remember { mutableStateOf(mood) }
-    var to by remember { mutableStateOf(mood) }
+    var from by remember { mutableStateOf(now) }
+    var to by remember { mutableStateOf(now) }
     val change = remember { Animatable(1f) }
-    LaunchedEffect(mood) {
-        if (mood == to) return@LaunchedEffect
+    LaunchedEffect(now) {
+        if (now == to) return@LaunchedEffect
         from = to
-        to = mood
+        to = now
         change.snapTo(if (calm) 1f else 0f)
         change.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
     }
     Spacer(
         modifier.fillMaxSize().graphicsLayer().drawBehind {
             val t = change.value
-            if (t < 1f) draw(rooms.getValue(from), 1f, turn)
-            draw(rooms.getValue(to), t, turn)
+            if (t < 1f) draw(rooms.getValue(from.first), 1f, from.second)
+            draw(rooms.getValue(to.first), t, to.second)
             drawRect(grain)
         },
     )

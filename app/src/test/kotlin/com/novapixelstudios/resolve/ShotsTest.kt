@@ -12,6 +12,7 @@ import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.planner.Reason
 import java.io.File
 import java.time.Duration
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -34,7 +35,8 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
     fun draw() {
         System.getenv("SIZE")?.let(RuntimeEnvironment::setQualifiers)
         System.getenv("FONT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
-        runBlocking { if (name.startsWith("y")) Seed.year(app) else Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
+        // y is the last evening of a year, q the last one of its first quarter, r a morning in the second.
+        runBlocking { if (name[0] == 'y') Seed.year(app) else if (name[0] == 'q') Seed.year(app, LocalDate.of(2027, 3, 31)) else if (name[0] == 'r') Seed.year(app, LocalDate.of(2027, 4, 6)) else Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
         val to = runBlocking { page(app) }
         for (theme in (System.getenv("THEMES") ?: "DARK").split(",").map(Theme::valueOf)) {
             app.graph.settings.update { it.copy(theme = theme, plainGlass = System.getenv("PLAIN") != null) }
@@ -103,6 +105,19 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
             page("y10-before-midnight") { Route.FirstLight },
             page("y11-activity") { Route.Activity },
             page("y12-streak") { Route.Streak },
+            page("q1-today") { Route.Today },
+            page("q2-goals") { Route.Goals },
+            page("q3-close") { Route.CloseQuarter(2027, 1) },
+            page("q4-plan") { it.graph.store.closeQuarter(mapOf(1L to 36.0, 2L to 6.0, 3L to 4.0)); Route.PlanQuarter(2027, 2) },
+            page("q5-plan-nothing") { Route.PlanQuarter(2027, 3) },
+            page("q6-turn") { it.now.time = LocalDate.of(2027, 4, 1).atTime(8, 0); Route.Turn(opening = true) },
+            page("q7-the-wheel") { Route.Turn() },
+            page("r1-today") { it.graph.settings.update { s -> s.copy(seen = s.seen + "turn-2027-2") }; Route.Today },
+            page("r2-goals") { Route.Goals },
+            page("r3-plan") { Route.PlanQuarter(2027, 2) },
+            page("r4-light") { Route.QuarterLight },
+            page("r5-streak") { Route.Streak },
+            page("r6-calendar") { Route.Calendar },
         ).filter { shot -> System.getenv("ONLY")?.split(",")?.any { it in shot[0] as String } ?: true }
     }
 }

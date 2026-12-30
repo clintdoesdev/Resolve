@@ -51,6 +51,7 @@ import com.novapixelstudios.resolve.design.Headline
 import com.novapixelstudios.resolve.design.Icon
 import com.novapixelstudios.resolve.design.Icons
 import com.novapixelstudios.resolve.design.Label
+import com.novapixelstudios.resolve.design.Light
 import com.novapixelstudios.resolve.design.LocalCalm
 import com.novapixelstudios.resolve.design.LocalLook
 import com.novapixelstudios.resolve.design.Mark
@@ -109,6 +110,10 @@ fun SettingsPage() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Theme")
             Choices(listOf(Triple(Theme.DARK, "Dark", Icons.Moon), Triple(Theme.LIGHT, "Light", Icons.Sun), Triple(Theme.AUTO, "Auto", Icons.SunMoon)), s.theme) { t -> shell.tick(); shell.graph.settings.update { it.copy(theme = t) } }
+        }
+        Card(radius = 30.dp, padding = listCard) {
+            val light = Light.of(s.lightOn(shell.today))
+            SettingRow(Icons.Drop, "Light", light.title, sub = if (s.light == null) "Changes with the quarter" else null) { go(Route.QuarterLight) }
         }
         Card(radius = 30.dp, padding = listCard) {
             SettingRow(Icons.AlarmCheck, "Alarm check", if (bad == 0) "All good" else "$bad to fix", warn = bad > 0) { go(Route.AlarmCheck()) }

@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 
 /** What can be eased on the lens, one by one. */
@@ -58,7 +60,14 @@ class Lens {
     var vy = 0f
     var wobble = 0f
     var time = 0f
+
+    /** The light it has, or is on its way to. */
     var light = Light.EMBER
+
+    /** The three colours as they are right now. */
+    val hot = light.hot.copyOf()
+    val mid = light.mid.copyOf()
+    val soft = light.soft.copyOf()
     private val parts = FloatArray(Part.entries.size).also {
         it[Part.HAZE.ordinal] = .42f
         it[Part.FROM.ordinal] = TOP
@@ -72,6 +81,18 @@ class Lens {
 
     fun redraw() { frame++ }
     fun watch(): Int = frame
+
+    /** Brings the colours closer to [light], or all the way with [by] = 1. True when they are there. */
+    internal fun blend(by: Float): Boolean {
+        var far = 0f
+        for ((now, to) in listOf(hot to light.hot, mid to light.mid, soft to light.soft)) for (i in 0..2) {
+            now[i] += (to[i] - now[i]) * by
+            far = max(far, abs(to[i] - now[i]))
+        }
+        if (far > .004f) return false
+        for ((now, to) in listOf(hot to light.hot, mid to light.mid, soft to light.soft)) to.copyInto(now)
+        return true
+    }
 
     /** The light as an even band just inside the rim, the way a timer needs it. */
     fun bandInside(width: Float = 1f) {
@@ -144,9 +165,9 @@ private fun Modifier.glass(lens: Lens, dark: Boolean): Modifier {
             setFloatUniform("lightTaper", lens[Part.TAPER])
             setFloatUniform("glow", lens[Part.GLOW])
             setFloatUniform("aura", lens[Part.AURA])
-            setFloatUniform("hot", lens.light.hot)
-            setFloatUniform("mid", lens.light.mid)
-            setFloatUniform("soft", lens.light.soft)
+            setFloatUniform("hot", lens.hot)
+            setFloatUniform("mid", lens.mid)
+            setFloatUniform("soft", lens.soft)
         }
         renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
     }
