@@ -71,7 +71,7 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 | Phone | Android | Result |
 | --- | --- | --- |
-| Emulator, on every push | 8, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The camera, the microphone, and the midnight between two years |
+| Emulator, on every push | 8, 11, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The camera, the microphone, and the midnight between two years |
 | Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
 
 ## Try it

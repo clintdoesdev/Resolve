@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -61,12 +61,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Plain images without Google's apps, which are too slow here. Android 17 restarts by itself without a graphics card.
-          - { name: 8, api: "26", ram: 2048M }
-          - { name: 11, api: "30", ram: 3072M }
-          - { name: 15, api: "35", ram: 4096M }
-          - { name: 16, api: "36", ram: 4096M }
+        # Plain images without Google's apps, which are too slow here. Android 17 restarts by itself without a graphics card.
+        # A push checks the versions that differ the most, and "Run workflow" all the others.
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[
+          { "name": "9", "api": "28", "ram": "2048M" },
+          { "name": "10", "api": "29", "ram": "3072M" },
+          { "name": "12", "api": "31", "ram": "3072M" },
+          { "name": "13", "api": "33", "ram": "4096M" },
+          { "name": "14", "api": "34", "ram": "4096M" }
+          ]' || '[
+          { "name": "8", "api": "26", "ram": "2048M" },
+          { "name": "11", "api": "30", "ram": "3072M" },
+          { "name": "15", "api": "35", "ram": "4096M" },
+          { "name": "16", "api": "36", "ram": "4096M" }
+          ]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

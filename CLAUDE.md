@@ -54,6 +54,7 @@ The day itself has three more: signing in the morning, closing time and every ha
 - Only the next alert of an item is ever set. When it fires, the one after it is worked out from scratch.
 - Calls and full alarms use `setAlarmClock()`. Alarms are set again after a restart, before the first unlock, after an update, and when the clock or the time zone changes.
 - The alarm sound plays from the foreground service with `USAGE_ALARM`. Notification channels have no sound of their own, because it could never be changed.
+- With battery use set to Restricted, Android 9 to 11 start the service and then ignore `startForeground()` without a word. There is sound, but no notification, and so no page of the alarm. `RingService.hold` posts the notification itself for that case.
 - **A tougher stop is never a trap.** Twenty steps, a code or a photo can stand before the pull that ends a full alarm. Move, Drop and the silence button stay, and `Stop.orSwipe` makes it a swipe again when the phone can not do it: no permission, no code, no sensor, or not unlocked since the restart. "Start" on the notification of such an alarm opens its page.
 - **Ring first, write after.** `Alarms.rang` starts the sound before anything goes in the log, and what goes through the database there goes through `careful`. A phone that is full must never keep an alarm quiet.
 - Before the first unlock after a restart there is no database, no home screen and no widget. What is answered on the lock screen then waits in the plan file, and `replay` writes it down at the unlock.
@@ -113,12 +114,13 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 
 - It is clear glass, the way a drinking glass is. The page shows through it, larger in the middle and turned over at the edge. A window up on the left shines on it, and a fainter one comes back from the far wall. That window hangs still in the room, so its picture slides when the glass moves. What is behind the glass has to stay visible: do not make the body milky to hide something.
 - It bends less while there is a word to read in it (`Part.BEND`).
-- It needs Android 13. Older phones get `FlatLens`: the same light and reflections, and the page drawn once more inside the glass, larger, instead of bent. Change `lens.agsl` and `FlatLens.kt` together. `OLD=1` draws the pictures for those phones, and `OLD=8` the way Android 8 paints them: it can not combine two gradients in one shader.
+- It needs Android 13. Older phones, and slow ones, get `FlatLens`: the same light and reflections, and the page drawn once more inside the glass, larger and turned over at the edge, instead of bent. Change `lens.agsl` and `FlatLens.kt` together. `OLD=1` draws the pictures for those phones, and `OLD=8` the way Android 8 paints them: it can not combine two gradients in one shader.
 - A pull ends in a flight. The page stays for `LEAVE` seconds after the glass was let go, so the glass can be seen passing over it (`pullFade`), and only then `pullDone()` is called.
-- `Pace` watches the frames while it moves. A phone that can not keep up switches to the flat glass by itself, and Settings → Simple glass overrules that.
+- `Pace` watches the frames while it moves. A phone that can not keep up switches to the painted glass by itself, and Settings → Simple glass overrules that.
+- While there is glass on the screen, the page under it is kept as one picture (`LensBox`), and that is where the glass takes from. So a glass that moves over a still page costs nothing on the page. What moves on the page is still drawn.
 - When someone asked Android for less movement, the glass changes at once (`calm`).
 - Only a closing ring runs on a fixed time, because it has to land with the sound. Everything else is on springs, so it can be grabbed at any moment.
-- The loop has to come to rest. A page that keeps it running draws sixty pictures a second for nothing, and `LensDriverTest` checks for that.
+- The loop has to come to rest. A page that keeps it running draws sixty pictures a second for nothing, and `LensDriverTest` checks for that. A timer of ten minutes or more needs one a second, so `timeLeft` does not ease steps that nobody can see.
 - A page that is built around the glass uses `Hero`: a bar, room for one picture, words, a button. On a phone that lies on its side the words are next to the picture, so everything is placed by `room.x` and `room.y`. The picture lies under the glass and is bent by it. Numbers go in `onTop`, and in an `inGlass()` style, because the glass does not grow with the text of the phone.
 - Rings of light are painted once by `RingArt` and then only copied. Small chains, also those on widgets and in notifications, are drawn by `Links`.
 
@@ -134,7 +136,7 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
 - `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text, `PLAIN=1` the simple glass and `OLD=1` a phone below Android 13. `FILM=1` lets the `film` tests of `MomentsTest` draw a pull picture by picture. Without `--rerun`, Gradle does not notice that one of these changed.
-- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on three versions of Android after every push to `main`, and keeps the pictures.
+- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on four versions of Android after every push to `main`, on five more when someone presses Run workflow, and keeps the pictures.
 - Never call a change to the alarms finished before that script passes.
 
 ## GitHub

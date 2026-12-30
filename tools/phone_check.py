@@ -149,6 +149,38 @@ class Phone:
         self.tap_at((x1 + x2) / 2, (y1 + y2) / 2)
         time.sleep(0.8)
 
+    def past_tip(self, title, after, picture=None, wait=60):
+        """
+        Closes the tip that a page shows the first time, and comes back when [after] can be seen without it. A tip waits a
+        second before it shows, and on a slow phone a tap can come too early, so this looks until it is really gone.
+        """
+        start, came = time.time(), False
+        while time.time() < start + wait:
+            if self.any_of(title, after) == title:
+                if picture and not came:
+                    self.shot(picture)
+                came = True
+                self.tap("Got it")
+            elif came:
+                return
+            elif time.time() > start + 20:
+                raise Failed(f"The tip “{title}” never came")
+            else:
+                time.sleep(1)
+        raise Failed(f"The tip “{title}” did not close")
+
+    def drawn(self, what):
+        """
+        Says how many pictures the app drew since the last time, and how long half of them took at the most. An emulator
+        without a graphics card is slow, so this is only good for comparing one version of the app with another.
+        """
+        said = sh(f"dumpsys gfxinfo {APP}")
+        count = re.search(r"Total frames rendered: (\d+)", said)
+        half = re.search(r"50th percentile: (\d+)ms", said)
+        if count and half and what:
+            print(f"   {what}: {count[1]} pictures, {half[1]} ms each")
+        sh(f"dumpsys gfxinfo {APP} reset")
+
     def pull(self, label, picture=None, after=0.8):
         """Pulls the glass up from the bottom, and again when a slow phone missed it."""
         x = self.w // 2
@@ -354,18 +386,12 @@ def check(phone, apk, restart):
 
     step("sign the day")
     phone.tap("Sign", last=True)
-    phone.see("Pull the glass up to sign")
-    phone.shot("tip-sign")
-    phone.tap("Got it")
-    phone.see("One thing today")
+    phone.past_tip("Pull the glass up to sign", "One thing today", "tip-sign")
     phone.shot("sign-the-day")
+    phone.drawn(None)
     phone.pull("Swipe up to sign", "signing")
-    if phone.any_of("One ring for the whole day", "One thing left") == "One thing left":
-        time.sleep(1.5)
-    if phone.look("Got it"):
-        phone.shot("tip-ring")
-        phone.tap("Got it")
-    phone.see("One thing left")
+    phone.drawn("the pull")
+    phone.past_tip("One ring for the whole day", "One thing left", "tip-ring")
     phone.shot("today-signed")
     if APP not in sh("dumpsys alarm"):
         raise Failed("No alarm is set")
@@ -386,15 +412,13 @@ def check(phone, apk, restart):
 
     step("the timer")
     sh(f"am start -W -n {MAIN}")
-    if phone.any_of("Got it", "Start") == "Got it":
-        phone.shot("tip-call")
-        phone.tap("Got it")
+    phone.past_tip("This one is due", "Start", "tip-call")
     phone.tap("Start")
-    seen = phone.any_of("The ring is the time left", "min left")
-    time.sleep(1.5)
-    if seen == "The ring is the time left" or phone.look("Got it"):
-        phone.tap("Got it")
+    phone.past_tip("The ring is the time left", "min left")
     phone.shot("timer")
+    phone.drawn(None)
+    time.sleep(10)
+    phone.drawn("ten seconds of the timer")
     phone.tap("Done")
     phone.see("Resolved")
     phone.see("1 day in a row")
@@ -434,10 +458,7 @@ def check(phone, apk, restart):
     phone.tap("Add to today")
     phone.see("Morning")
     phone.tap("Start")
-    phone.see("The marks around it")
-    phone.shot("tip-parts")
-    phone.tap("Got it")
-    phone.see("1 of 2")
+    phone.past_tip("One thing after another", "1 of 2", "tip-parts")
     phone.shot("the-first-part")
     if "Water" not in sh("dumpsys notification --noredact"):
         raise Failed("The notification does not say which part is on")

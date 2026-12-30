@@ -94,7 +94,7 @@ class AppTest {
 
     /** The database answers in its own time, and a busy machine is slow: this looks again for a while before it gives up. */
     private fun <T> soon(look: () -> T): T {
-        val end = System.nanoTime() + 10_000_000_000
+        val end = System.nanoTime() + 25_000_000_000
         while (true) {
             try {
                 return look()
