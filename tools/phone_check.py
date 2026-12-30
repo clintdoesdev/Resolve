@@ -473,6 +473,11 @@ def check(phone, apk, restart):
         phone.see("Stretch")
         phone.see("Focus")
         phone.shot("after-the-restart")
+        # This time the phone started the app and not a person, and everything has to be there all the same.
+        phone.see("Add something")
+        phone.tap("Calendar")
+        phone.see("Rest days")
+        phone.tap("Today")
 
     if phone.emulator:
         midnight(phone, step)

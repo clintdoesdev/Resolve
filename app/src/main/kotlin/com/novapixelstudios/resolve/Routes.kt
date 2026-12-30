@@ -93,7 +93,8 @@ sealed interface Route : NavKey {
         }
 
     companion object {
-        val tabs = listOf(Today, Calendar, Goals, Insights)
+        /** Not made until someone asks for it. While the first page is being loaded, that page is not there yet. */
+        val tabs: List<Route> by lazy { listOf(Today, Calendar, Goals, Insights) }
     }
 }
 
