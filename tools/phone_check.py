@@ -279,6 +279,26 @@ class Phone:
     def clock(self):
         return dt.datetime.strptime(sh("date +%Y-%m-%dT%H:%M:%S").strip(), "%Y-%m-%dT%H:%M:%S")
 
+    def late_morning(self):
+        """Takes an emulator to a time zone where it is late in the morning. RESOLVE makes no sound at night, and this runs at any hour."""
+        if not self.emulator or 8 <= self.clock().hour < 17:
+            return
+        # The signs of these zones are the wrong way round: Etc/GMT+9 is nine hours behind.
+        zone = f"Etc/GMT{dt.datetime.now(dt.timezone.utc).hour - 11:+d}"
+        sh("settings put global auto_time_zone 0")
+        for way in ("alarm", "root"):
+            if way == "alarm":
+                sh(f"cmd alarm set-timezone {zone}")
+            else:
+                adb("root")
+                time.sleep(3)
+                adb("wait-for-device", timeout=120)
+                sh(f"setprop persist.sys.timezone {zone}")
+                sh(f"am broadcast -a android.intent.action.TIMEZONE_CHANGED --es time-zone {zone}")
+            time.sleep(3)
+            if 8 <= self.clock().hour < 17:
+                return
+
     def wake(self):
         self.key(224)
         time.sleep(1)
@@ -465,7 +485,7 @@ def check(phone, apk, restart, pages):
     phone.tap("Alarm log")
     phone.see("all within a minute")
     phone.shot("alarm-log")
-    late = [n[0] for n in phone.nodes() if "late" in n[0].lower() or n[0] == "On time"]
+    late = [n[0] for n in phone.nodes() if re.fullmatch(r"On time|\d[\w ]* late", n[0])]
     print("   how late the alarms were:", late)
 
     phone.key(4)
@@ -760,6 +780,7 @@ def main():
     options = parser.parse_args()
     started()
     phone = Phone(options.out, options.size)
+    phone.late_morning()
     print(f"{sh('getprop ro.product.model').strip()}, Android {sh('getprop ro.build.version.release').strip()}, {phone.w}x{phone.h}, {phone.clock():%H:%M} there")
     if not 7 <= phone.clock().hour < 20:
         sys.exit("RESOLVE is quiet at night, so its calls can only be checked between 07:00 and 20:00.")

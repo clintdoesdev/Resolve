@@ -86,9 +86,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Pick a time zone where it is late morning
-        # RESOLVE makes no sound at night, and this runs at any hour. The signs of these zones are the wrong way round.
-        run: printf 'ZONE=Etc/GMT%+d\n' $((10#$(date -u +%H) - 11)) >> "$GITHUB_ENV"
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
@@ -98,7 +95,7 @@ jobs:
           cores: 4
           ram-size: ${{ matrix.ram }}
           disable-animations: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back emulated -timezone ${{ env.ZONE }}
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: python3 tools/phone_check.py resolve-preview.apk --out pictures --size 720x1600x280 ${{ github.event_name == 'workflow_dispatch' && '--alarms' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
