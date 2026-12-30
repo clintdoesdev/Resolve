@@ -324,25 +324,29 @@ class Phone:
     def late_morning(self):
         """
         Takes an emulator to a time zone where it is late in the morning. RESOLVE makes no sound at night, and this runs at any
-        hour. A restart can bring the old time zone back, and Android 9 moves the clock by the hours of the new one.
+        hour. After a restart, Android 9 moves the clock by the hours of its time zone, so the clock may have to be set as well.
         """
-        if not self.emulator or 8 <= self.clock().hour < 17:
+        def good():
+            return 8 <= self.clock().hour < 17
+        if not self.emulator or good():
             return
         # The signs of these zones are the wrong way round: Etc/GMT+9 is nine hours behind. It stays the one it was at first.
         self.zone = zone = self.zone or f"Etc/GMT{dt.datetime.now(dt.timezone.utc).hour - 11:+d}"
         sh("settings put global auto_time_zone 0")
-        for way in ("alarm", "root"):
-            if way == "alarm":
-                sh(f"cmd alarm set-timezone {zone}; cmd alarm set-time {time.time() * 1000:.0f}")
-            else:
+        # Android 8 only lets root do this.
+        for command, root in (
+            (f"cmd alarm set-timezone {zone}", False),
+            ("cmd alarm set-time {now}000", False),
+            (f"setprop persist.sys.timezone {zone}; am broadcast -a android.intent.action.TIMEZONE_CHANGED --es time-zone {zone}", True),
+            ("date @{now}; am broadcast -a android.intent.action.TIME_SET", True),
+        ):
+            if root:
                 adb("root")
                 time.sleep(3)
                 adb("wait-for-device", timeout=120)
-                sh(f"setprop persist.sys.timezone {zone}; date @{time.time():.0f}")
-                sh(f"am broadcast -a android.intent.action.TIMEZONE_CHANGED --es time-zone {zone}")
-                sh("am broadcast -a android.intent.action.TIME_SET")
+            sh(command.replace("{now}", f"{time.time():.0f}"))
             time.sleep(3)
-            if 8 <= self.clock().hour < 17:
+            if good():
                 return
 
     def wait_until(self, moment):
