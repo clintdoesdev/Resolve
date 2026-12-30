@@ -26,6 +26,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.design.asOldPhone
+import com.novapixelstudios.resolve.design.oneGradient
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Stage
 import com.novapixelstudios.resolve.planner.Stop
@@ -57,6 +58,7 @@ class MomentsTest {
     @Before fun wanted() {
         assumeTrue(folder != null)
         asOldPhone = System.getenv("OLD") != null
+        if (System.getenv("OLD") == "8") oneGradient = true
     }
 
     /** Lets time go by in small steps. Some of these moments never come to rest, so nothing here waits for that. */

@@ -113,7 +113,7 @@ One lens for the whole app, drawn by `LensBox` over everything on the screen. `L
 
 - It is clear glass, the way a drinking glass is. The page shows through it, larger in the middle and turned over at the edge. A window up on the left shines on it, and a fainter one comes back from the far wall. That window hangs still in the room, so its picture slides when the glass moves. What is behind the glass has to stay visible: do not make the body milky to hide something.
 - It bends less while there is a word to read in it (`Part.BEND`).
-- It needs Android 13. Older phones get `FlatLens`: the same light and reflections, and the page drawn once more inside the glass, larger, instead of bent. Change `lens.agsl` and `FlatLens.kt` together. `OLD=1` draws the pictures for those phones.
+- It needs Android 13. Older phones get `FlatLens`: the same light and reflections, and the page drawn once more inside the glass, larger, instead of bent. Change `lens.agsl` and `FlatLens.kt` together. `OLD=1` draws the pictures for those phones, and `OLD=8` the way Android 8 paints them: it can not combine two gradients in one shader.
 - A pull ends in a flight. The page stays for `LEAVE` seconds after the glass was let go, so the glass can be seen passing over it (`pullFade`), and only then `pullDone()` is called.
 - `Pace` watches the frames while it moves. A phone that can not keep up switches to the flat glass by itself, and Settings → Simple glass overrules that.
 - When someone asked Android for less movement, the glass changes at once (`calm`).

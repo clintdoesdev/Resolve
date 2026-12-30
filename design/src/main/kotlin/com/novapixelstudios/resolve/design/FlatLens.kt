@@ -7,6 +7,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
@@ -165,7 +168,22 @@ private fun DrawScope.crescent(c: Offset, r: Float, to: Float, reach: Float, wid
         c.x, c.y, IntArray(ends + 1) { Color.White.copy(alpha = soft(1 - abs(it - ends / 2f) / (ends / 2f))).toArgb() }, FloatArray(ends + 1) { .5f - half + 2 * half * it / ends },
     )
     along.setLocalMatrix(Matrix().apply { setRotate(to * 180 / PI.toFloat() + 180, c.x, c.y) })
-    drawCircle(ShaderBrush(ComposeShader(across, along, PorterDuff.Mode.DST_IN)), r, c)
+    drawWhereBoth(across, along, r, c)
+}
+
+/** True where the phone can not paint with two gradients at once. Android 8 fills the circle with plain white instead. */
+@VisibleForTesting
+var oneGradient: Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
+
+/** A circle with [across], but only as strong as [along] is there. */
+private fun DrawScope.drawWhereBoth(across: Shader, along: Shader, r: Float, c: Offset) {
+    if (!oneGradient) return drawCircle(ShaderBrush(ComposeShader(across, along, PorterDuff.Mode.DST_IN)), r, c)
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(c, r + 1), Paint())
+        drawCircle(ShaderBrush(across), r, c)
+        drawCircle(ShaderBrush(along), r + 1, c, blendMode = BlendMode.DstIn)
+        canvas.restore()
+    }
 }
 
 private fun soft(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
@@ -259,16 +277,14 @@ private fun DrawScope.drawBand(c: Offset, radius: Float, width: Float, from: Flo
     fun x(i: Int) = -2.6f + 3.75f * i / steps
     val colors = IntArray(steps + 1) { i -> x(i).let { x -> lit(x, soft, mid, hot, alpha * smooth(-2.6f, -.25f, x) * (1 - smooth(.45f, 1.15f, x))).toArgb() } }
     val across = RadialGradient(c.x, c.y, end, colors, FloatArray(steps + 1) { ((radius + x(it) * width) / end).coerceIn(0f, 1f) }, Shader.TileMode.CLAMP)
-    val light = if (arc > .995f) ShaderBrush(across) else {
-        // Both ends are as soft as the inside of the light.
-        val fade = min(.014f, arc * .4f)
-        val on = Color.White.toArgb()
-        val off = Color.Transparent.toArgb()
-        val along = SweepGradient(c.x, c.y, intArrayOf(off, on, on, off, off), floatArrayOf(0f, fade, arc - fade, arc, 1f))
-        along.setLocalMatrix(Matrix().apply { setRotate(from * 180 / PI.toFloat(), c.x, c.y) })
-        ShaderBrush(ComposeShader(across, along, PorterDuff.Mode.DST_IN))
-    }
-    drawCircle(light, end, c)
+    if (arc > .995f) return drawCircle(ShaderBrush(across), end, c)
+    // Both ends are as soft as the inside of the light.
+    val fade = min(.014f, arc * .4f)
+    val on = Color.White.toArgb()
+    val off = Color.Transparent.toArgb()
+    val along = SweepGradient(c.x, c.y, intArrayOf(off, on, on, off, off), floatArrayOf(0f, fade, arc - fade, arc, 1f))
+    along.setLocalMatrix(Matrix().apply { setRotate(from * 180 / PI.toFloat(), c.x, c.y) })
+    drawWhereBoth(across, along, end, c)
 }
 
 private val Pearl = floatArrayOf(1f, 1f, 1f)

@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.novapixelstudios.resolve.data.Theme
 import com.novapixelstudios.resolve.design.asOldPhone
+import com.novapixelstudios.resolve.design.oneGradient
 import com.novapixelstudios.resolve.planner.Reason
 import java.io.File
 import java.time.Duration
@@ -35,6 +36,7 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
     @Test
     fun draw() {
         asOldPhone = System.getenv("OLD") != null
+        if (System.getenv("OLD") == "8") oneGradient = true
         System.getenv("SIZE")?.let(RuntimeEnvironment::setQualifiers)
         System.getenv("FONT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
         // y is the last evening of a year, q the last one of its first quarter, r a morning in the second.
