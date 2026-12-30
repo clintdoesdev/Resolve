@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,7 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -91,12 +93,14 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean, room: Offset? = n
 
     // outside, because the glass is clear: a soft shadow and the light it throws
     clipPath(round, ClipOp.Difference) {
-        val low = c + Offset(0f, r * .06f)
-        drawCircle(Brush.radialGradient(.72f to Color.Black.copy(alpha = (if (dark) .45f else .13f) * a), 1f to Color.Transparent, center = low, radius = r * 1.28f), r * 1.28f, low)
-        if (aura > .01f) drawCircle(
-            Brush.radialGradient(.5f to lens.mid.color(.50f * aura * a), .66f to lens.mid.color(.18f * aura * a), 1f to Color.Transparent, center = c, radius = r * 2f),
-            r * 2f, c,
-        )
+        val low = c + Offset(0f, r * .09f)
+        val thrown = { d: Float -> exp((1 - d) * 4.2f) * aura }
+        drawCircle(falling(low, r, .9f, 1.7f, Color.Black) { d -> exp(-((d - .9f) * 6.5f).pow(1.35f)) * (if (dark) .5f else .17f) * (1 - .4f * thrown(max(1f, d))) * a }, r * 1.7f, low)
+        if (aura > .01f) {
+            // Light adds up, so it is right on a black page and on a bright sky.
+            drawCircle(falling(c, r, 1f, 2.3f, Color.Black) { d -> thrown(d) * .22f * a }, r * 2.3f, c)
+            drawCircle(falling(c, r, 1f, 2.3f, lens.mid.color()) { d -> thrown(d) * .5f * a }, r * 2.3f, c, blendMode = BlendMode.Plus)
+        }
     }
     clipPath(round) {
         // The body is clear, and only as milky as the words on it need. Seen from the side, thick glass takes light away.
@@ -125,6 +129,20 @@ internal fun DrawScope.drawFlatLens(lens: Lens, dark: Boolean, room: Offset? = n
     val far = Offset(window.x, window.y).let { it / it.getDistance().coerceAtLeast(1f) } * r
     val high = (if (dark) .80f else 1f)
     drawCircle(Brush.linearGradient(0f to white(high), .5f to white(high * .2f), 1f to white(high * .85f), start = c + far, end = c - far), r - .6f * px, c, style = Stroke(1.1f * px))
+}
+
+/** A round gradient that falls off from [from] to [to], both counted in radii of the glass. It ends at nothing, so there is no edge. */
+private fun falling(c: Offset, r: Float, from: Float, to: Float, color: Color, strong: (Float) -> Float): Brush {
+    val steps = 14
+    val end = strong(to)
+    return Brush.radialGradient(
+        *Array(steps + 1) { i ->
+            // More steps where it falls fast.
+            val d = from + (to - from) * (i / steps.toFloat()).pow(1.6f)
+            d / to to color.copy(alpha = (strong(d) - end * (d - from) / (to - from)).coerceIn(0f, 1f))
+        },
+        center = c, radius = r * to,
+    )
 }
 
 private fun between(a: Float, b: Float, t: Float) = a + (b - a) * t
