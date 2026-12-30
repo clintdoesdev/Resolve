@@ -449,6 +449,10 @@ def ring_a_test(phone, picture):
     if not held and phone.sdk != 28:
         raise Failed("It rings, but Android may end the service that makes the sound")
     print("   it rings, and is over the lock screen" if phone.guarded() else "   it rings. The phone was not locked")
+    if phone.emulator and phone.sdk >= 35:
+        # The clock of the lock screen takes its time to leave on a slow emulator. A few seconds later it has to be gone.
+        time.sleep(4)
+        phone.shot(f"{picture}-later")
     phone.pull("Swipe up to stop", after=2)
     if "AlarmActivity" in phone.front():
         raise Failed("Pulling the glass up did not stop the test")
