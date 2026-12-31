@@ -27,6 +27,7 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 | `alarm` | Setting alarms, the foreground service, receivers, notifications, the alarm check | `planner`, `data`, `design` |
 | `app` | Pages, pop-ups, widgets, and the wiring in `Graph.kt` | all of them |
 
+- A change of plan goes through `Rules.edit`, so that what runs, what rings and what the lock screen says stay in step with it. Something that runs and gets a later time waits again. A repeating step takes the open items it already made along (`Store.follow`).
 - `planner` never imports `android.*`. The time is passed in, never read inside.
 - `Store` is the only way to the database. A change is one transaction, goes through `Rules`, and calls `changed`, which sets the alarms again and redraws the widgets.
 - When a table changes, the version of the database goes up. `data/schemas` keeps every version, and `MigrationTest` updates a real one of the old kind. New columns in a backup need a default, so old files still open.

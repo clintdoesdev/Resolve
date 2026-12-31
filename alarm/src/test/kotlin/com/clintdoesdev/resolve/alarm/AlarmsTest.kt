@@ -358,6 +358,28 @@ class AlarmsTest {
     }
 
     @Test
+    fun `a later time ends the calls and the timer, and calls again then`() = runBlocking<Unit> {
+        val (item) = day(study)
+        at(8, 50)
+        ring()
+        at(9)
+        ring()
+        val saved = { alarms.saved() }
+        val call = Ring(item.id, Stage.CALL, now.time)
+        assertEquals(false, alarms.isSettled(call, saved()))
+        store.edit(item.copy(start = LocalTime.of(20, 0)))
+        assertTrue(alarms.isSettled(call, saved()), "it is quiet until then")
+        assertTrue(notices.activeNotifications.none { it.tag == "item" })
+        assertTrue(Stage.HEADS_UP to LocalTime.of(19, 50) in waiting())
+        // The same for something that runs: no timer is left on the lock screen.
+        store.start(item.id)
+        assertTrue(notices.activeNotifications.any { it.tag == "timer" })
+        store.edit(store.item(item.id).first()!!.copy(start = LocalTime.of(21, 0)))
+        assertTrue(notices.activeNotifications.none { it.tag == "timer" })
+        assertTrue(Stage.HEADS_UP to LocalTime.of(20, 50) in waiting())
+    }
+
+    @Test
     fun `Android may not hold an alarm back`() = runBlocking<Unit> {
         val (item) = day(study)
         val rings = listOf(Stage.HEADS_UP, Stage.CALL, Stage.FULL_ALARM, Stage.TIME_UP).map { Ring(item.id, it, now.time) } + listOf(Stage.WAKE, Stage.TEST, Stage.CLOSE_DAY).map { Ring(null, it, now.time) }

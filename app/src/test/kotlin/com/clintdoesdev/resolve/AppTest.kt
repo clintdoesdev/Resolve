@@ -343,6 +343,22 @@ class AppTest {
         }
     }
 
+    @Test fun `something that runs waits again when it gets a later time`() {
+        now { Seed.fill(app) }
+        welcomed()
+        val id = now { Seed.id(app, "Edit video script") }
+        assertEquals(State.RUNNING, now { store.item(id).first()!! }.state)
+        open(Route.Add(item = id)) {
+            press("16:00")
+            soon { rule.onNode(hasContentDescription("Hour")).performSemanticsAction(SemanticsActions.SetProgress) { it(20f) } }
+            press("Use 20:00")
+            sees("When you save, the timer stops and it waits for 20:00")
+            press("Save")
+            sees("It starts again at 20:00")
+            soon { assertEquals(State.OPEN to LocalTime.of(20, 0), now { store.item(id).first()!! }.run { state to start }) }
+        }
+    }
+
     @Test fun `an open item has a menu`() {
         now { Seed.fill(app) }
         welcomed()

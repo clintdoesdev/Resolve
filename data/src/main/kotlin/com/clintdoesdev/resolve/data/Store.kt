@@ -122,13 +122,11 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     }
 
     /** Changes what is still open: its words, time, length or level. Changing the day is a move, not an edit. */
-    suspend fun edit(item: Item) = write {
+    suspend fun edit(item: Item): Item = write {
         val old = need(item.id)
-        if (old.state.answered) throw RuleBroken("\"${old.title}\" already has an answer")
         val day = dayOf(old.day)
         if (item.day != old.day && !Rules.canRemove(day)) throw RuleBroken("\"${old.title}\" is on a signed day. Move it")
-        val again = item.start != old.start
-        t.update(item.copy(state = old.state, laters = if (again) 0 else old.laters, callAt = if (again) null else old.callAt).row())
+        Rules.edit(old, item, now.local(), now::msAt).also { t.update(it.row()) }
     }
 
     suspend fun remove(id: Long) = write {
@@ -381,7 +379,25 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         }
     }
 
-    suspend fun save(step: Step): Long = write { t.put(step.row()).takeIf { it > 0 } ?: step.id }
+    /** What is on a list already follows a new time or length, unless it was changed by hand, has begun, or the time is over. */
+    suspend fun save(step: Step): Long = write {
+        val old = t.step(step.id)?.model()
+        if (old != null && (old.start != step.start || old.minutes != step.minutes)) follow(old, step)
+        t.put(step.row()).takeIf { it > 0 } ?: step.id
+    }
+
+    private suspend fun follow(old: Step, new: Step) {
+        val time = now.local()
+        for (item in t.openBetween(time.toLocalDate().toEpochDay(), SOMEDAY.toEpochDay() - 1).map { it.model() }) {
+            if (item.stepId != old.id || item.state != State.OPEN) continue
+            val ahead = new.start?.let { item.day.atTime(it) > time } ?: !item.must
+            val next = item.copy(
+                start = if (item.start == old.start && item.callAt == null && ahead) new.start else item.start,
+                minutes = if (item.minutes == old.minutes && item.parts.isEmpty()) new.minutes else item.minutes,
+            )
+            if (next != item) t.update(Rules.edit(item, next, time, now::msAt).row())
+        }
+    }
 
     /** Marks a step as finished for good, or not finished after all. */
     suspend fun finish(stepId: Long, finished: Boolean = true) = write {

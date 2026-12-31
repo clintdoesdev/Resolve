@@ -91,7 +91,7 @@ class Notices(private val context: Context, private val now: Now, private val do
 
     /** Clears calls that were answered and shows the timer of what is running. Runs with every sync. */
     internal fun follow(saved: SavedPlan, at: Long) {
-        val open = saved.plan.items.filter { it.state == State.OPEN && it.callAt?.isAfter(now.localAt(at)) != true }.map { idOf(it.id) }
+        val open = saved.plan.items.filter { it.state == State.OPEN && !it.waits(now.localAt(at)) }.map { idOf(it.id) }
         val timeUp = saved.plan.items.filter { it.state == State.RUNNING && it.leftMs(at) == 0L }.map { idOf(it.id) }
         manager.activeNotifications.filter { it.tag == ITEM && it.id !in open && it.id !in timeUp }.forEach { manager.cancel(it.tag, it.id) }
         val waiting = saved.plan.items.any { it.day <= now.localAt(at).toLocalDate() && !it.state.answered }

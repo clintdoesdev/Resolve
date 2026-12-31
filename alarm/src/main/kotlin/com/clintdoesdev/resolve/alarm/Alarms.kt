@@ -119,7 +119,7 @@ class Alarms(
         if (ring?.stage == Stage.WAKE) return ring.at.toLocalDate().let { saved.plan.signed(it) && saved.plan.isUp(it, now::localAt) }
         val id = ring?.itemId ?: return false
         val item = saved.plan.item(id) ?: return true
-        return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP && ring.stage != Stage.NEXT_PART) || item.callAt?.isAfter(now.local()) == true
+        return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP && ring.stage != Stage.NEXT_PART) || item.waits(now.local())
     }
 
     /** Writes down what happened before the first unlock, with the times it happened at. */

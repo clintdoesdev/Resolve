@@ -59,6 +59,7 @@ import com.clintdoesdev.resolve.planner.Routine
 import com.clintdoesdev.resolve.planner.Rules
 import com.clintdoesdev.resolve.planner.SOMEDAY
 import com.clintdoesdev.resolve.planner.Say
+import com.clintdoesdev.resolve.planner.State
 import com.clintdoesdev.resolve.planner.Step
 import com.clintdoesdev.resolve.planner.Stop
 import com.clintdoesdev.resolve.planner.TargetState
@@ -121,6 +122,10 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         else -> null
     }
 
+    // Something that runs and gets a later time waits for it again. That stops the timer, so it is said before.
+    val running = old?.let { o -> remember(o.id) { shell.store.item(o.id) }.live(o).value?.state == State.RUNNING } ?: false
+    val stops = running && (time != old?.start || date != old?.day) && (date > today || time != null && date == today && time > shell.now.toLocalTime())
+
     val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (result.resultCode == Activity.RESULT_OK && heard != null) text = heard.replaceFirstChar { it.uppercase() }
@@ -138,9 +143,15 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         when {
             before != null -> {
                 val none = must && !before.must && full()
-                shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId, must = before.must || must && !none, parts = parts, stop = stop))
+                val after = shell.store.edit(before.copy(title = title, day = date, start = time, minutes = minutes, level = level, stepId = stepId, must = before.must || must && !none, parts = parts, stop = stop))
                 shell.tick()
-                shell.say(if (none) "Changed. It is no must, that day has three already" else "Changed")
+                shell.say(
+                    when {
+                        none -> "Changed. It is no must, that day has three already"
+                        stops && after.state == State.OPEN -> "The timer stopped. It starts again " + if (after.day == today) "at ${Say.time(after.start!!)}" else "on ${Say.shortDay(after.day)}"
+                        else -> "Changed"
+                    },
+                )
             }
             repeats.isNotEmpty() -> {
                 shell.store.save(Step(title = title, minutes = minutes, days = repeats, start = time, must = asked && time != null, level = level, parts = parts, stop = stop, from = if (date < today) today else date))
@@ -195,6 +206,7 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
             Small("${Say.time(time)} has passed today.", Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
             Chip("Use tomorrow", false) { shell.tick(); handDate = today.plusDays(1) }
         }
+        if (stops) Small("It is running now. When you save, the timer stops and it waits for ${if (date == today) Say.time(time!!) else "that day"}.", Modifier.padding(horizontal = 4.dp), size = 15)
         if (hushed != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Small(hushed, Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
             Chip("Your hours", false) { shell.tick(); shell.nav.go(Route.DayShape) }

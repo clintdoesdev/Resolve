@@ -83,6 +83,10 @@ data class Item(
     /** When the planned time runs out, or null while it is not counting. */
     val endsAt: Long? get() = if (state == State.RUNNING && pausedAt == null) startedAt?.let { it + pausedMs + plannedMs } else null
 
+    /** True while there is nothing to say about it yet: its time, or the ten minutes it was put off for, is still to come. */
+    fun waits(now: LocalDateTime): Boolean = state == State.OPEN &&
+        (callAt?.let { it > now } ?: start?.let { day.atTime(it).minusMinutes(Ladder.EARLY) > now } ?: true)
+
     companion object {
         const val MINUTE = 60_000L
     }

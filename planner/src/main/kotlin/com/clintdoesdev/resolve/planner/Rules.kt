@@ -53,6 +53,30 @@ object Rules {
         return item.copy(state = State.RUNNING, startedAt = now, pausedAt = null, pausedMs = 0, addedMinutes = 0, callAt = null)
     }
 
+    /**
+     * Changes the plan of an open item, and keeps what happened in step with it. Something that runs and gets a later time
+     * waits for that time again. With an earlier time, the timer counts from there. A new length is the whole length, so
+     * minutes that were added before are part of it.
+     */
+    fun edit(old: Item, new: Item, now: LocalDateTime, msAt: (LocalDateTime) -> Long): Item {
+        needOpen(old)
+        val again = new.start != old.start || new.day != old.day
+        // The page can have been open for a while. What happened since then is in [old].
+        val item = new.copy(
+            state = old.state, startedAt = old.startedAt, pausedAt = old.pausedAt, pausedMs = old.pausedMs,
+            addedMinutes = if (new.minutes == old.minutes) old.addedMinutes else 0,
+            laters = if (again) 0 else old.laters, callAt = if (again) null else old.callAt,
+        )
+        if (old.state != State.RUNNING || !again) return item
+        val at = item.start?.let(item.day::atTime)
+        return when {
+            item.day > now.toLocalDate() || at != null && at > now ->
+                item.copy(state = State.OPEN, startedAt = null, pausedAt = null, pausedMs = 0, addedMinutes = 0, parts = Routine.fresh(item.parts))
+            at != null && item.day == now.toLocalDate() -> msAt(at).let { item.copy(startedAt = it, pausedMs = 0, pausedAt = old.pausedAt?.coerceAtLeast(it)) }
+            else -> item
+        }
+    }
+
     fun pause(item: Item, now: Long): Item {
         need(item.state == State.RUNNING) { "Only a running item can be paused" }
         return if (item.paused) item else item.copy(pausedAt = now)

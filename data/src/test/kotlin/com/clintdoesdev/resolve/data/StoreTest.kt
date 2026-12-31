@@ -109,6 +109,22 @@ class StoreTest {
     }
 
     @Test
+    fun `today follows a step that gets another time or length`() = runBlocking<Unit> {
+        val id = store.save(Step(title = "Read", minutes = 30, days = setOf(tuesday.dayOfWeek), start = LocalTime.of(19, 0), from = tuesday))
+        val step = store.steps().first().single { it.id == id }
+        val (read, on, own) = signed(item("Read", 19).copy(stepId = id), item("By hand", 20).copy(stepId = id, minutes = 10), item("On", 19).copy(stepId = id))
+        store.start(on.id)
+        suspend fun now(item: Item) = store.item(item.id).first()!!
+        store.save(step.copy(start = LocalTime.of(21, 0), minutes = 45))
+        assertEquals(LocalTime.of(21, 0) to 45, now(read).run { start to minutes })
+        assertEquals(LocalTime.of(20, 0) to 10, now(own).run { start to minutes }, "what was changed by hand stays")
+        assertEquals(LocalTime.of(19, 0) to 30, now(on).run { start to minutes }, "what has begun stays")
+        at(20)
+        store.save(step.copy(start = LocalTime.of(7, 0), minutes = 45))
+        assertEquals(LocalTime.of(21, 0), now(read).start, "a time that is over counts from the next day on")
+    }
+
+    @Test
     fun `what is not picked waits without a date`() = runBlocking {
         val inbox = store.add(item("Clear the inbox"))
         val bill = store.add(item("Pay bill"))

@@ -51,6 +51,31 @@ class RulesTest {
     }
 
     @Test
+    fun `a new time and a new length move the timer along`() {
+        fun ms(at: LocalDateTime) = at.toEpochSecond(java.time.ZoneOffset.UTC) * 1000
+        fun edit(old: Item, new: Item, now: LocalDateTime) = Rules.edit(old, new, now, ::ms)
+        val now = tuesday.atTime(9, 3)
+        val on = Rules.extend(Rules.start(item, ms(tuesday.atTime(9, 1))), 15)
+
+        val later = edit(on, on.copy(start = LocalTime.of(23, 55)), now)
+        assertEquals(State.OPEN, later.state)
+        assertNull(later.startedAt)
+        assertEquals(tuesday.atTime(23, 55), Ladder(Hours()).all(later).first { it.stage == Stage.CALL }.at)
+        assertEquals(State.OPEN, edit(on, on.copy(day = tuesday.plusDays(1)), now).state)
+
+        val earlier = edit(on, on.copy(start = LocalTime.of(8, 30)), now)
+        assertEquals(State.RUNNING, earlier.state)
+        assertEquals(ms(tuesday.atTime(8, 30)), earlier.startedAt)
+
+        assertEquals(on, edit(on, on, now))
+        assertEquals(on.startedAt, edit(on, on.copy(title = "Other words"), now).startedAt)
+        assertEquals(ms(tuesday.atTime(9, 46)), edit(on, on.copy(minutes = 45), now).endsAt, "the new length is the whole length")
+        // The page was opened before it was started.
+        assertEquals(on.copy(title = "Other words"), edit(on, item.copy(title = "Other words"), now))
+        assertFailsWith<RuleBroken> { edit(Rules.done(on, ms(now)), item, now) }
+    }
+
+    @Test
     fun `ten more minutes works twice`() {
         val now = LocalDateTime.of(2027, 2, 9, 9, 3, 40)
         val once = Rules.putOff(item, now)
