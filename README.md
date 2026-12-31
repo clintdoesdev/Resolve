@@ -79,7 +79,7 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 ## Try it
 
-There is no release yet. The newest preview is attached to the last green run of [Build](https://github.com/clintdoesdev/Resolve/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess): open the run, and tap `resolve-preview.apk` at the bottom. GitHub asks you to sign in for that. It installs next to a real release, so the two never mix.
+Betas are on the [releases page](https://github.com/clintdoesdev/Resolve/releases), and need no account. A preview of every change is attached to the last green run of [Build](https://github.com/clintdoesdev/Resolve/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess): open the run, and tap `resolve-preview.apk` at the bottom. GitHub asks you to sign in for that. It installs next to a real release, so the two never mix.
 
 Or build it yourself, with JDK 21 and the Android SDK:
 
