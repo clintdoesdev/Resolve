@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.novapixelstudios.resolve.data"
+    namespace = "com.clintdoesdev.resolve.data"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         minSdk = 26

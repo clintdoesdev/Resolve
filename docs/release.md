@@ -38,7 +38,7 @@ The run called **Release** makes `resolve-1.0.0.apk` for the releases page and `
 
 ## Before the first one
 
-- **The package name can never change.** It is `com.novapixelstudios.resolve`, set as `applicationId` in `app/build.gradle.kts`. After the first release a new name is a new app.
+- **The package name can never change.** It is `com.clintdoesdev.resolve`, set as `applicationId` in `app/build.gradle.kts`. After the first release a new name is a new app.
 - **Register it with Google.** Android's [developer verification](https://developer.android.com/developer-verification) goes global in 2027 and covers apps from outside Google Play too. Register the package name with the signing key in the Play Console, or in the Android Developer Console if you never use Play.
 
 ## Google Play

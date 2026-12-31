@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.novapixelstudios.resolve.alarm"
+    namespace = "com.clintdoesdev.resolve.alarm"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 26 }
     testOptions { unitTests { isIncludeAndroidResources = true } }

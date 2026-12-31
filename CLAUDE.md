@@ -151,4 +151,5 @@ It gives up on a window that waits half a second for room to draw, which happens
 
 - Push to `main`. A green Build run has the preview app attached.
 - A tag makes a release: see `docs/release.md`.
+- The maker is ClintDoesDev, and the package is `com.clintdoesdev.resolve`. No company name goes in the code, the app or the documents.
 - Never put a signing key, a password or a private recording in the repo. The preview key is public on purpose.

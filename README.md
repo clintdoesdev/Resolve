@@ -119,4 +119,4 @@ Reports from real phones help the most, above all from Infinix, Tecno, Xiaomi, O
 
 The code is free under the [GPL-3.0](LICENSE): use it, change it, share it, and keep it open. The name and the logo stay with this app, see [BRAND.md](BRAND.md). Work by others is listed in [LICENSES.md](LICENSES.md).
 
-Made by ClintDoesDev, Nova Pixel Studios.
+Made by [ClintDoesDev](https://clintdoesdev.site), a full-stack developer who is open for work: [portfolio](https://clintdoesdev.site) · [email](mailto:clintdoesdev@gmail.com) · [X](https://x.com/clintdoesdev)

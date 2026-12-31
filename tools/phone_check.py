@@ -24,9 +24,9 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-APP = "com.novapixelstudios.resolve.preview"
+APP = "com.clintdoesdev.resolve.preview"
 PIN = "2580"
-MAIN = f"{APP}/com.novapixelstudios.resolve.MainActivity"
+MAIN = f"{APP}/com.clintdoesdev.resolve.MainActivity"
 
 
 class Failed(Exception):

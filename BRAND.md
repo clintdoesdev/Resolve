@@ -1,6 +1,6 @@
 # The name and the look
 
-The code of RESOLVE is free under the [GPL-3.0](LICENSE). The name RESOLVE, the wordmark and the mark (the ring of light in glass) are not part of that licence. They belong to Nova Pixel Studios.
+The code of RESOLVE is free under the [GPL-3.0](LICENSE). The name RESOLVE, the wordmark and the mark (the ring of light in glass) are not part of that licence. They belong to ClintDoesDev.
 
 You can use them to talk about this app: in a review, a tutorial, a link, or a list of apps.
 
