@@ -1,7 +1,7 @@
 name: My alarm did not ring
 description: An alert came late, or did not come at all.
 title: "Alarm: "
-labels: [alarm]
+labels: [bug]
 body:
   - type: markdown
     attributes:

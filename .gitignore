@@ -23,3 +23,6 @@ recordings/
 # pictures from tools/phone_check.py
 pictures/
 !docs/pictures/
+
+# left behind by Python
+__pycache__/
