@@ -64,7 +64,7 @@ fun RoughPage() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             order.forEachIndexed { i, item ->
                 val stays = i < keep
-                ItemRow(null, item.title, shell.under(item).let { if (item.must) it else Say.minutes(item.minutes) }, quiet = !stays, plain = !stays, end = {
+                ItemRow(null, item.title, shell.under(item).let { if (item.must) it else Say.length(item.minutes).orEmpty() }, quiet = !stays, plain = !stays, end = {
                     Txt(if (stays) "Today" else Say.shortDay(to).substringBefore(' '), type(14, 560), color = if (stays) look.limeInk else look.violetInk)
                 })
             }

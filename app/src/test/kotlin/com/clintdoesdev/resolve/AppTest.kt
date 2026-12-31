@@ -203,6 +203,8 @@ class AppTest {
             sees("One thing left")
 
             press("Start")
+            // It is planned for later today, so that is asked.
+            press("Start now")
             settle()
             soon { assertEquals(State.RUNNING, now { store.items(today).first().single() }.state) }
             app.now.time = app.now.time.plusMinutes(12)
@@ -340,6 +342,41 @@ class AppTest {
             press("Undo")
             settle()
             soon { assertFalse(now { store.item(Seed.id(app, "Edit video script")).first()!! }.state.answered) }
+        }
+    }
+
+    @Test fun `nothing starts long before its time by accident, and no length is made up`() {
+        app.now.time = today.atTime(16, 58)
+        welcomed()
+        open(Route.Add()) {
+            type("What needs doing", "Pray today 23:55")
+            sees("Not set")
+            sees("the timer counts up")
+            press("Add to today")
+            settle()
+        }
+        val id = now { store.items(today).first().single().id }
+        fun item() = now { store.item(id).first()!! }
+        assertEquals(0, item().minutes)
+        now { store.sign(today, listOf(item())) }
+        open(Route.Today) {
+            sees("Next, 23:55")
+            press("Start")
+            sees("Pray is at 23:55")
+            press("Wait for 23:55")
+            settle()
+            assertEquals(State.OPEN, item().state)
+            press("Start")
+            press("Start now")
+            settle()
+            soon { assertEquals(State.RUNNING, item().state) }
+            sees("Since 16:58")
+            missing("Time is up")
+            app.now.time = app.now.time.plusMinutes(3)
+            press("Wait for 23:55")
+            settle()
+            soon { assertEquals(State.OPEN, item().state) }
+            sees("Next, 23:55")
         }
     }
 

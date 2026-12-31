@@ -97,6 +97,17 @@ fun DateSheet(title: String, chosen: LocalDate?, from: LocalDate, onClose: () ->
     if (onNone != null) SoftPill("No date yet", Modifier.fillMaxWidth()) { shell.tick(); onNone() }
 }
 
+/** Asks before something is started long before its time. */
+@Composable
+fun EarlySheet(item: Item, onClose: () -> Unit, onStart: () -> Unit) {
+    val at = Say.time(item.start!!)
+    Sheet(onClose, "${item.title} is at $at") {
+        Small("Start it now, and the timer runs from now on. It will not call at $at.", size = 16)
+        Pill("Start now", Modifier.fillMaxWidth(), Icons.Play) { onClose(); onStart() }
+        SoftPill("Wait for $at", Modifier.fillMaxWidth(), Icons.Clock) { onClose() }
+    }
+}
+
 /** What can be done with an open item. */
 @Composable
 fun ItemSheet(item: Item, onClose: () -> Unit) {
@@ -105,11 +116,11 @@ fun ItemSheet(item: Item, onClose: () -> Unit) {
     Sheet(onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Txt(item.title, type(26, 550, 1.12f, -.015f))
-            Small(listOfNotNull(item.start?.let { "At ${Say.time(it)}" }, shell.under(item)).joinToString(". "), size = 15)
+            Small(listOfNotNull(item.start?.let { "At ${Say.time(it)}" }, shell.under(item).ifEmpty { null }).joinToString(". "), size = 15)
         }
         if (item.day == shell.today) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                Pill(if (item.state == State.RUNNING) "Go on" else "Start", Modifier.weight(1f), Icons.Play) {
+                Pill(if (item.state == State.RUNNING) "Go on" else if (item.early(shell.now)) "Start now" else "Start", Modifier.weight(1f), Icons.Play) {
                     onClose()
                     shell.tick()
                     shell.act { if (item.state != State.RUNNING || item.paused) shell.store.start(item.id); shell.nav.go(Route.Focus(item.id)) }

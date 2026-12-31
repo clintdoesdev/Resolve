@@ -200,13 +200,15 @@ private fun CountsPicker(chosen: Counts, unit: String, onPick: (Counts) -> Unit)
     Small(counted(chosen, unit.trim()).second + ".", Modifier.padding(horizontal = 4.dp), size = 15)
 }
 
+/** How long something takes. All the way to the left there is no length, and the timer counts up. */
 @Composable
-private fun Length(minutes: Int, onChange: (Int) -> Unit) = Column {
+fun Length(minutes: Int, onChange: (Int) -> Unit) = Column {
+    val said = { m: Int -> Say.length(m) ?: "Not set" }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Label("How long")
-        Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
+        Txt(said(minutes), type(17, 530), Modifier.padding(end = 4.dp), if (minutes == 0) LocalLook.current.ink2 else LocalLook.current.ink)
     }
-    SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes, onChange = onChange)
+    SlideBar(minutes.coerceIn(0, 180), 0..180 step 5, "How long", say = said, onChange = onChange)
 }
 
 /** A line with a switch, in a card of its own. */

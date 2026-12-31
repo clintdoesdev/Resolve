@@ -123,7 +123,7 @@ fun ProofPage(id: Long) {
         else if (it.tookMinutes != null) Card(radius = 32.dp, padding = PaddingValues(20.dp)) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                 Txt(Say.minutes(it.tookMinutes!!), type(46, 300, 1.05f, -.04f))
-                Small("planned ${Say.minutes(it.minutes)}", size = 15)
+                Say.length(it.minutes)?.let { planned -> Small("planned $planned", size = 15) }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

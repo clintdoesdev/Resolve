@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 private const val TWO = 2 * Item.MINUTE
 
 /** What was moved more than once is too big to begin. Two minutes of it are not. */
-fun Shell.offersTwo(item: Item): Boolean = item.moves >= 2 && item.state == State.OPEN && item.day == today && item.minutes > 2
+fun Shell.offersTwo(item: Item): Boolean = item.moves >= 2 && item.state == State.OPEN && item.day == today && (item.minutes == 0 || item.minutes > 2)
 
 /**
  * Two minutes of something that keeps being moved. It is a real start, on the clock and in the record. After two minutes

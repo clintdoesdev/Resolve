@@ -154,8 +154,8 @@ fun AnswerPage(id: Long?, date: LocalDate?) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (pick == Pick.MOVE) {
                     if (shrink) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Label("Make it smaller"); Small("${Say.minutes(minutes)}, was ${Say.minutes(item.minutes)}", size = 15) }
-                        SlideBar(minutes, 5..(item.minutes - 5).coerceAtLeast(10) step 5, "New length", say = Say::minutes) { minutes = it; shell.tick() }
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Label("Make it smaller"); Small(Say.minutes(minutes) + (Say.length(item.minutes)?.let { ", was $it" } ?: ""), size = 15) }
+                        SlideBar(minutes, 5..(if (item.minutes == 0) 60 else (item.minutes - 5).coerceAtLeast(10)) step 5, "New length", say = Say::minutes) { minutes = it; shell.tick() }
                     }
                     Label("Move it to")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,7 +186,7 @@ private fun ItemCard(shell: Shell, item: Item) {
     val solid = if (look.dark) Color(0xFF1C1A1F) else look.card
     Card(radius = 30.dp, padding = androidx.compose.foundation.layout.PaddingValues(20.dp), gap = 22.dp, color = solid) {
         Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Small(listOfNotNull(item.start?.let(Say::time), Say.minutes(item.minutes)).joinToString(", "))
+            Small(listOfNotNull(item.start?.let(Say::time), Say.length(item.minutes)).joinToString(", "))
             if (item.must) Tag("Must", look.emberWash, look.emberInk)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

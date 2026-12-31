@@ -80,7 +80,7 @@ fun SignPage(date: LocalDate) {
                 val line = draft.lines.first { it.item === item }
                 val passed = date == shell.today && item.start!! < shell.now.toLocalTime()
                 ItemRow(
-                    Say.time(item.start!!), item.title, shell.under(item, must = false) + if (passed) ", that time has passed" else "",
+                    Say.time(item.start!!), item.title, listOf(shell.under(item, must = false), if (passed) "that time has passed" else "").filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar { it.uppercase() },
                     end = { Txt("${i + 1}", type(22, 350, 1.1f, figures = true), color = look.emberInk) },
                 ) { timeFor = line }
             }

@@ -70,11 +70,18 @@ object Rules {
         if (old.state != State.RUNNING || !again) return item
         val at = item.start?.let(item.day::atTime)
         return when {
-            item.day > now.toLocalDate() || at != null && at > now ->
-                item.copy(state = State.OPEN, startedAt = null, pausedAt = null, pausedMs = 0, addedMinutes = 0, parts = Routine.fresh(item.parts))
+            item.ahead(now) -> notBegun(item)
             at != null && item.day == now.toLocalDate() -> msAt(at).let { item.copy(startedAt = it, pausedMs = 0, pausedAt = old.pausedAt?.coerceAtLeast(it)) }
             else -> item
         }
+    }
+
+    private fun notBegun(item: Item) = item.copy(state = State.OPEN, startedAt = null, pausedAt = null, pausedMs = 0, addedMinutes = 0, parts = Routine.fresh(item.parts))
+
+    /** Takes back a start that came before its time. It calls again when it is due. */
+    fun wait(item: Item, now: LocalDateTime): Item {
+        need(item.state == State.RUNNING && item.ahead(now)) { "\"${item.title}\" has no time to wait for" }
+        return notBegun(item)
     }
 
     fun pause(item: Item, now: Long): Item {
@@ -89,7 +96,7 @@ object Rules {
     }
 
     fun extend(item: Item, minutes: Int): Item {
-        need(item.state == State.RUNNING) { "Only a running item can get more time" }
+        need(item.state == State.RUNNING && !item.endless) { "Only a running item with a length can get more time" }
         return item.copy(addedMinutes = item.addedMinutes + minutes)
     }
 
@@ -129,7 +136,8 @@ object Rules {
     fun move(item: Item, to: LocalDate, reason: Reason, now: Long, start: LocalTime? = item.start, minutes: Int = item.minutes): Move {
         needOpen(item)
         need(to > item.day) { "An item can only move forward" }
-        val smaller = minutes < item.minutes
+        // Something without a length gets smaller by getting one.
+        val smaller = minutes < item.minutes || item.minutes == 0 && minutes > 0
         need(!mustShrink(item) || smaller) { "\"${item.title}\" was moved three times. Shrink it or drop it" }
         val copy = Item(
             day = to,

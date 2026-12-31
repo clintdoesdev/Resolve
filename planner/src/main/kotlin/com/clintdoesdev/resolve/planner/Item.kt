@@ -41,6 +41,7 @@ data class Item(
     val day: LocalDate,
     val title: String,
     val start: LocalTime? = null,
+    /** How long it is meant to take. 0 when nobody said: then the timer counts up, and never says that time is over. */
     val minutes: Int = 30,
     val must: Boolean = false,
     val level: Level = Level.FIRM,
@@ -72,6 +73,9 @@ data class Item(
     val plannedMs: Long get() = (if (parts.isEmpty()) minutes * MINUTE else Routine.ms(parts)) + addedMinutes * MINUTE
     val paused: Boolean get() = pausedAt != null
 
+    /** True when no length was set, so there is nothing to count down from. */
+    val endless: Boolean get() = plannedMs <= 0
+
     /** How long it has been worked on, without the pauses. */
     fun workedMs(now: Long): Long = startedAt?.let { ((pausedAt ?: now) - it - pausedMs).coerceAtLeast(0) } ?: 0
 
@@ -81,7 +85,13 @@ data class Item(
     fun spot(now: Long): Spot? = if (parts.isEmpty() || startedAt == null) null else Routine.at(parts, workedMs(now))
 
     /** When the planned time runs out, or null while it is not counting. */
-    val endsAt: Long? get() = if (state == State.RUNNING && pausedAt == null) startedAt?.let { it + pausedMs + plannedMs } else null
+    val endsAt: Long? get() = if (state == State.RUNNING && pausedAt == null && !endless) startedAt?.let { it + pausedMs + plannedMs } else null
+
+    /** True while its planned time is still to come. */
+    fun ahead(now: LocalDateTime): Boolean = start?.let { day.atTime(it) > now } ?: (day > now.toLocalDate())
+
+    /** True when starting it now would be well before its time, so it is worth a question. */
+    fun early(now: LocalDateTime): Boolean = state == State.OPEN && start != null && ahead(now.plusMinutes(SOON))
 
     /** True while there is nothing to say about it yet: its time, or the ten minutes it was put off for, is still to come. */
     fun waits(now: LocalDateTime): Boolean = state == State.OPEN &&
@@ -89,6 +99,7 @@ data class Item(
 
     companion object {
         const val MINUTE = 60_000L
+        private const val SOON = 15L
     }
 }
 

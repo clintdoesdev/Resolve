@@ -32,7 +32,7 @@ import com.clintdoesdev.resolve.planner.Ladder
 import com.clintdoesdev.resolve.planner.Say
 import com.clintdoesdev.resolve.planner.State
 import com.clintdoesdev.resolve.route
-import com.clintdoesdev.resolve.ui.minutesLeft
+import com.clintdoesdev.resolve.ui.timerSaid
 import com.clintdoesdev.resolve.ui.inARow
 import com.clintdoesdev.resolve.ui.nextUp
 import com.clintdoesdev.resolve.ui.partOf
@@ -141,26 +141,26 @@ object Widgets {
                 val running = item.state == State.RUNNING
                 val left = item.leftMs(g.ms)
                 setTextViewText(R.id.title, item.title)
-                if (running && !item.paused && left > 0) {
-                    // The launcher counts this down by itself.
+                if (running && !item.paused && (item.endless || left > 0)) {
+                    // The launcher counts by itself: down to the end, or up when no length was set.
                     setViewVisibility(R.id.timer, View.VISIBLE)
                     setViewVisibility(R.id.status, View.GONE)
-                    setChronometerCountDown(R.id.timer, true)
-                    setChronometer(R.id.timer, SystemClock.elapsedRealtime() + left, null, true)
+                    setChronometerCountDown(R.id.timer, !item.endless)
+                    setChronometer(R.id.timer, SystemClock.elapsedRealtime() + if (item.endless) -item.workedMs(g.ms) else left, null, true)
                 }
                 val late = Ladder.lateBy(item, g.now)
                 setTextViewText(
                     R.id.status,
                     when {
-                        item.paused -> "Paused, ${Say.minutes(minutesLeft(item, g.ms))} left"
-                        running -> "Time is up"
-                        item.start == null -> "Any time, ${Say.minutes(item.minutes)}"
+                        running -> timerSaid(item, g.ms)
+                        item.start == null -> listOfNotNull("Any time", Say.length(item.minutes)).joinToString(", ")
                         late >= 1 -> "Since ${Say.time(item.start!!)}"
                         else -> "Next, ${Say.time(item.start!!)}"
                     },
                 )
                 val focus = open(context, Route.Focus(item.id))
-                buttons(if (running) "Focus" else "Start", if (running) focus else answer(context, AnswerReceiver.START, item.id), "Done", answer(context, AnswerReceiver.DONE, item.id))
+                val early = item.early(g.now)
+                buttons(if (running) "Focus" else if (early) "Open" else "Start", if (running) focus else if (early) open(context, Route.Today) else answer(context, AnswerReceiver.START, item.id), "Done", answer(context, AnswerReceiver.DONE, item.id))
                 setOnClickPendingIntent(android.R.id.background, if (running) focus else open(context, Route.Today))
             }
             signed -> {

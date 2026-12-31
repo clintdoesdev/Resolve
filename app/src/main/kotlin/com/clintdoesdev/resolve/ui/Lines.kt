@@ -11,7 +11,7 @@ import java.time.LocalTime
 
 /** The second line of an open item: "Must, 45 min" or "Half marathon, 40 min". */
 fun Shell.under(item: Item, must: Boolean = true): String =
-    listOfNotNull(if (must && item.must) "Must" else aimOf(item)?.goal?.title, Say.minutes(item.minutes)).joinToString(", ")
+    listOfNotNull(if (must && item.must) "Must" else aimOf(item)?.goal?.title, Say.length(item.minutes)).joinToString(", ")
 
 /** The second line of an answered item: what came of it. */
 fun outcome(item: Item, proof: Proof?, movedTo: LocalDate?, today: LocalDate): String = when (item.state) {
@@ -46,6 +46,17 @@ fun greeting(now: LocalDateTime): String = when (now.hour) {
 
 /** Whole minutes left on a running item, the way the clock shows them. It never says 0 while there is time. */
 fun minutesLeft(item: Item, ms: Long): Int = item.leftMs(ms).let { if (it <= 0) 0 else (it / 60_000).toInt().coerceAtLeast(1) }
+
+/** Where the timer of a running item is: what is left, or how long it has been when no length was set. */
+fun timerSaid(item: Item, ms: Long): String {
+    val worked = Say.minutes((item.workedMs(ms) / 60_000).toInt())
+    return when {
+        item.endless -> if (item.paused) "Paused after $worked" else if (item.workedMs(ms) < 60_000) "Just started" else "$worked so far"
+        item.paused -> "Paused, ${Say.minutes(minutesLeft(item, ms))} left"
+        item.leftMs(ms) > 0 -> "${Say.minutes(minutesLeft(item, ms))} left"
+        else -> "Time is up"
+    }
+}
 
 /** "yesterday", "Wednesday", or "13 Jan" for what is longer ago. */
 fun ago(date: LocalDate, today: LocalDate): String = when (today.toEpochDay() - date.toEpochDay()) {

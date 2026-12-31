@@ -36,7 +36,7 @@ object Record {
 
     /** Averages per step, or per title for one-off things. Only work that was timed counts. */
     fun honest(items: List<Item>, atLeast: Int = 2): List<Honest> =
-        items.filter { it.state == State.DONE && it.tookMinutes != null }
+        items.filter { it.state == State.DONE && it.tookMinutes != null && it.minutes > 0 }
             .groupBy { it.stepId?.toString() ?: it.title.lowercase().trim() }.values
             .filter { it.size >= atLeast }
             .map { same ->

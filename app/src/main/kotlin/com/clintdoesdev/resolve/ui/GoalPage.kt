@@ -96,7 +96,7 @@ fun GoalPage(id: Long) {
             Node(aim.target.quarter.name, "${Say.number(aim.done)} of ${Say.number(aim.target.amount)} ${aim.target.unit}", if (pace.weeksLeft > 0) "${weeks(pace.weeksLeft)} left" else "The quarter is over")
             val week = today.get(WeekFields.ISO.weekOfWeekBasedYear())
             Node("Week $week", weekPlan(steps, today), weekSub(steps, today), last = now == null)
-            if (now != null) Node("Today", now.title, listOfNotNull(Say.minutes(now.minutes), now.start?.let { "at ${Say.time(it)}" }).joinToString(" "), on = true, last = true)
+            if (now != null) Node("Today", now.title, listOfNotNull(Say.length(now.minutes), now.start?.let { "at ${Say.time(it)}" }).joinToString(" "), on = true, last = true)
         }
         if (active) Card(padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
             Label("Steps", Modifier.padding(top = 8.dp, bottom = 4.dp))
@@ -111,7 +111,7 @@ fun GoalPage(id: Long) {
                     }) { StateDot(if (step.finished) Dot.DONE else Dot.OPEN) } else Icon(Icons.Repeat, size = 20.dp, color = look.ink2, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
                     Column(Modifier.weight(1f)) {
                         Txt(step.title, Type.title, color = if (step.finished) look.ink2 else look.ink, lines = 2)
-                        Small(listOfNotNull(if (step.days.isEmpty()) null else daysSaid(step.days), step.start?.let { "at ${Say.time(it)}" }, Say.minutes(step.minutes)).joinToString(", ").replaceFirstChar { it.uppercase() })
+                        Small(listOfNotNull(if (step.days.isEmpty()) null else daysSaid(step.days), step.start?.let { "at ${Say.time(it)}" }, Say.length(step.minutes)).joinToString(", ").replaceFirstChar { it.uppercase() })
                     }
                     (step.finishedOn ?: step.due)?.let { Small(Say.shortDate(it)) }
                 }

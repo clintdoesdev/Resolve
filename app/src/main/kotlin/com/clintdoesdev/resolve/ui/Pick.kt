@@ -126,7 +126,7 @@ private fun PickRow(shell: Shell, line: DraftLine, first: Boolean, onPick: () ->
         ) { if (line.picked) Icon(Icons.Check, size = 16.dp, color = look.onSolid) }
         Column(Modifier.weight(1f)) {
             Txt(item.title, Type.title, color = if (line.picked) look.ink else look.ink2, lines = 2)
-            Small(if (sub.isEmpty()) Say.minutes(item.minutes) else "$sub, ${Say.minutes(item.minutes).replace(' ', '\u00A0')}", lines = 2)
+            listOfNotNull(sub.ifEmpty { null }, Say.length(item.minutes)?.replace(' ', '\u00A0')).joinToString(", ").let { if (it.isNotEmpty()) Small(it, lines = 2) }
         }
         val on = item.must
         Box(

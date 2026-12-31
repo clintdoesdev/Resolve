@@ -92,7 +92,7 @@ class Notices(private val context: Context, private val now: Now, private val do
     /** Clears calls that were answered and shows the timer of what is running. Runs with every sync. */
     internal fun follow(saved: SavedPlan, at: Long) {
         val open = saved.plan.items.filter { it.state == State.OPEN && !it.waits(now.localAt(at)) }.map { idOf(it.id) }
-        val timeUp = saved.plan.items.filter { it.state == State.RUNNING && it.leftMs(at) == 0L }.map { idOf(it.id) }
+        val timeUp = saved.plan.items.filter { it.state == State.RUNNING && !it.endless && it.leftMs(at) == 0L }.map { idOf(it.id) }
         manager.activeNotifications.filter { it.tag == ITEM && it.id !in open && it.id !in timeUp }.forEach { manager.cancel(it.tag, it.id) }
         val waiting = saved.plan.items.any { it.day <= now.localAt(at).toLocalDate() && !it.state.answered }
         if (!waiting) manager.cancel(THE_DAY, 1)
@@ -170,6 +170,13 @@ class Notices(private val context: Context, private val now: Now, private val do
                 .setContentText(line ?: "Until ${Words.time(now.localAt(ends).toLocalTime())}")
                 .setRequestPromotedOngoing(true)
                 .addAction(0, context.getString(R.string.pause), answer(AnswerReceiver.PAUSE, item.id))
+        } else if (item.endless) {
+            // No length was set, so it counts up.
+            val worked = item.workedMs(at)
+            if (item.paused) b.setShowWhen(false).setContentText("Paused after ${Words.minutes((worked / 60_000).toInt())}").addAction(0, context.getString(R.string.go_on), answer(AnswerReceiver.GO_ON, item.id))
+            else b.setUsesChronometer(true).setWhen(at - worked).setShowWhen(true).setContentText(line ?: "Since ${Words.time(now.localAt(item.startedAt!!).toLocalTime())}").setRequestPromotedOngoing(true)
+                .addAction(0, context.getString(R.string.pause), answer(AnswerReceiver.PAUSE, item.id))
+            return b.build()
         } else if (item.paused) {
             b.setShowWhen(false).setContentText("Paused, ${Words.minutes((item.leftMs(at) / 60_000).toInt().coerceAtLeast(1))} left")
                 .addAction(0, context.getString(R.string.go_on), answer(AnswerReceiver.GO_ON, item.id))

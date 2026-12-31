@@ -1,9 +1,12 @@
 package com.clintdoesdev.resolve.ui
 
+import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +41,7 @@ import com.clintdoesdev.resolve.Route
 import com.clintdoesdev.resolve.design.Bead
 import com.clintdoesdev.resolve.design.Divider
 import com.clintdoesdev.resolve.design.Dot
+import com.clintdoesdev.resolve.design.Fit
 import com.clintdoesdev.resolve.design.Gauge
 import com.clintdoesdev.resolve.design.GlassOnEmber
 import com.clintdoesdev.resolve.design.Headline
@@ -92,7 +97,7 @@ fun TodayPage() {
         val close = Say.time(settings.hours.close)
 
         when {
-            d.signed && open.isNotEmpty() -> Headline("${Say.things(open.size)} left", if (shell.now.toLocalTime() < settings.hours.close) "before $close" else "to answer")
+            d.signed && open.isNotEmpty() -> Headline("${Say.things(open.size)} left", if (settings.hours.close < settings.hours.wake || shell.now.toLocalTime() < settings.hours.close) "before $close" else "to answer")
             d.signed -> Headline("Nothing left", "for today")
             rest && list.isEmpty() -> Headline("Rest day.", "Nothing has to happen.")
             list.isEmpty() -> Headline("Nothing signed", "yet today")
@@ -151,9 +156,10 @@ private fun Head(shell: Shell, name: String) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(look.card2), Alignment.Center) {
                 if (name.isBlank()) Icon(Icons.User, size = 21.dp) else Txt(name.trim().first().uppercase(), type(17, 560))
             }
-            Column {
-                Small(if (narrow) Say.shortDay(shell.today) + " " + Say.month(shell.today.month) else Say.longDate(shell.today), lines = 1)
-                Txt(greeting(shell.now), Type.title, lines = 1)
+            // Large or bold text needs the short date as well, and a greeting that gets a little smaller before it is cut.
+            Column(Modifier.weight(1f, fill = false)) {
+                Small(if (narrow || LocalDensity.current.fontScale > 1.05f || boldText()) Say.shortDay(shell.today) + " " + Say.month(shell.today.month) else Say.longDate(shell.today), lines = 1)
+                Fit(greeting(shell.now), Type.title)
             }
         } }
         val run = shell.history
@@ -177,6 +183,10 @@ private fun Head(shell: Shell, name: String) {
         }
     }
 }
+
+/** True when the phone is set to bold text, which makes every word wider. */
+@Composable
+private fun boldText(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalConfiguration.current.fontWeightAdjustment.let { it > 0 && it != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED }
 
 /** Things from days that are over and never got an answer. */
 @Composable
@@ -219,11 +229,9 @@ private fun NowCard(shell: Shell, item: Item) {
     var place by remember { mutableStateOf(Rect.Zero) }
     val late = Ladder.lateBy(item, shell.now)
     val top = when {
-        item.paused -> "Paused, ${Say.minutes(minutesLeft(item, ms))} left"
-        running && item.leftMs(ms) > 0 -> "${Say.minutes(minutesLeft(item, ms))} left"
-        running -> "Time is up"
+        running -> timerSaid(item, ms)
         item.callAt != null -> "Rings again at ${Say.time(item.callAt!!.toLocalTime())}"
-        item.start == null -> "Any time, ${Say.minutes(item.minutes)}"
+        item.start == null -> listOfNotNull("Any time", Say.length(item.minutes)).joinToString(", ")
         late >= 1 -> "${Say.minutes(late.toInt())} late"
         else -> "Next, ${Say.time(item.start!!)}"
     }
@@ -233,20 +241,25 @@ private fun NowCard(shell: Shell, item: Item) {
         shell.act { if (item.state != State.RUNNING || item.paused) shell.store.start(item.id); shell.nav.go(Route.Focus(item.id)) }
         Unit
     }
-    EmberBox(Modifier.spot("now"), if (running) (item.leftMs(ms).toFloat() / item.plannedMs) else 1f, go, { place = it }) {
+    var asks by remember(item.id) { mutableStateOf(false) }
+    var menu by remember(item.id) { mutableStateOf(false) }
+    // Only the button starts it. A touch anywhere else on the card shows what can be done.
+    EmberBox(Modifier.spot("now"), if (!running) 1f else if (item.endless) part(item, ms) else item.leftMs(ms).toFloat() / item.plannedMs, { if (running) go() else menu = true }, { place = it }) {
         Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
             Column(Modifier.fillMaxWidth(.56f).heightIn(min = 76.dp), Arrangement.spacedBy(5.dp)) {
                 Txt(top, type(15, 560), color = Color.White, lines = 1)
                 Txt(item.title, type(25, 560, 1.08f, -.015f), color = Color.White, lines = 3)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TwoButtons((if (running) Icons.Hourglass else Icons.Play) to (if (running) "Focus" else "Start"), Icons.Check to "Done", go) { shell.finish(item) }
+                TwoButtons((if (running) Icons.Hourglass else Icons.Play) to (if (running) "Focus" else "Start"), Icons.Check to "Done", { if (item.early(shell.now)) asks = true else go() }) { shell.finish(item) }
                 if (shell.offersTwo(item)) Txt(
                     "Moved ${times(item.moves)}. Just do two minutes", type(15, 540), Modifier.press { shell.tick(); shell.nav.go(Route.Two(item.id)) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 14.dp), Color.White, align = TextAlign.Center, lines = 2,
                 )
             }
         }
     }
+    if (asks) EarlySheet(item, { asks = false }, go)
+    if (menu) ItemSheet(item) { menu = false }
 }
 
 @Composable
@@ -279,7 +292,7 @@ private fun Progress(shell: Shell, items: List<Item>) {
         Gauge(78.dp, if (items.isEmpty()) 0f else answered.toFloat() / items.size, 7.dp, Look.Dark.lime, track = look.slabLine) {
             Txt("$answered/${items.size}", type(19, 560, 1.1f, figures = true), color = look.slabInk)
         }
-        Row(Modifier.weight(1f).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 52.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             for ((i, stat) in listOf(done to "Done", gone to (if (dropped) "Let go" else "Moved"), items.size - answered to "Left").withIndex()) {
                 if (i > 0) Divider(Modifier.width(1.dp).fillMaxHeight(), look.slabLine)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
@@ -324,7 +337,7 @@ private fun BigDayNear(shell: Shell) {
 private fun OpenRow(shell: Shell, item: Item) {
     var menu by remember(item.id) { mutableStateOf(false) }
     val late = Ladder.lateBy(item, shell.now)
-    val sub = shell.under(item) + if (item.paused) ", paused" else if (late >= 1) ", late" else ""
+    val sub = listOf(shell.under(item), if (item.paused) "paused" else if (late >= 1) "late" else "").filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar { it.uppercase() }
     ItemRow(item.start?.let(Say::time) ?: "–", item.title, sub, end = { StateDot(Dot.OPEN) }) { menu = true }
     if (menu) ItemSheet(item) { menu = false }
 }

@@ -76,6 +76,32 @@ class RulesTest {
     }
 
     @Test
+    fun `without a length the timer counts up and never says that time is over`() {
+        val on = Rules.start(item.copy(minutes = 0), min(0))
+        assertTrue(on.endless)
+        assertNull(on.endsAt)
+        assertEquals(min(40), on.workedMs(min(40)))
+        assertFailsWith<RuleBroken> { Rules.extend(on, 15) }
+        val plan = Plan(items = listOf(on), days = listOf(Day(tuesday, signedAt = 1)))
+        assertTrue(plan.next(tuesday.atTime(12, 0), { LocalDateTime.of(2027, 2, 9, 9, 0) }).none { it.ring.stage == Stage.TIME_UP })
+        assertEquals(40, Rules.done(on, min(40)).tookMinutes)
+        val stuck = item.copy(minutes = 0, moves = 3)
+        assertFailsWith<RuleBroken> { Rules.move(stuck, tuesday.plusDays(1), Reason.TOO_BIG, 5) }
+        assertEquals(0, Rules.move(stuck, tuesday.plusDays(1), Reason.TOO_BIG, 5, minutes = 5).copy.moves, "a length makes it smaller")
+    }
+
+    @Test
+    fun `a start that came too early can be taken back`() {
+        assertTrue(item.early(tuesday.atTime(7, 0)))
+        assertFalse(item.early(tuesday.atTime(8, 50)))
+        assertFalse(item.early(tuesday.atTime(9, 10)))
+        val on = Rules.start(item, 5)
+        assertEquals(item, Rules.wait(on, tuesday.atTime(7, 0)))
+        assertFailsWith<RuleBroken> { Rules.wait(on, tuesday.atTime(9, 10)) }
+        assertFailsWith<RuleBroken> { Rules.wait(item, tuesday.atTime(7, 0)) }
+    }
+
+    @Test
     fun `ten more minutes works twice`() {
         val now = LocalDateTime.of(2027, 2, 9, 9, 3, 40)
         val once = Rules.putOff(item, now)

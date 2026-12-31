@@ -44,7 +44,6 @@ import com.clintdoesdev.resolve.design.Look
 import com.clintdoesdev.resolve.design.Pill
 import com.clintdoesdev.resolve.design.RoundButton
 import com.clintdoesdev.resolve.design.Sheet
-import com.clintdoesdev.resolve.design.SlideBar
 import com.clintdoesdev.resolve.design.Small
 import com.clintdoesdev.resolve.design.SoftPill
 import com.clintdoesdev.resolve.design.Txt
@@ -107,7 +106,7 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
     val repeats = every.ifEmpty { typed.every }
     val date = handDate ?: typed.date ?: day ?: today
     val time = handTime ?: typed.time.takeUnless { noTime }
-    val minutes = if (parts.isNotEmpty()) Routine.minutes(parts) else handMinutes ?: typed.minutes ?: 30
+    val minutes = if (parts.isNotEmpty()) Routine.minutes(parts) else handMinutes ?: typed.minutes ?: 0
     val level = handLevel ?: if (typed.must) Level.RELENTLESS else Level.FIRM
     val passed = old == null && repeats.isEmpty() && date == today && time != null && time <= shell.now.toLocalTime()
     val signed = old?.let { remember(it.day) { shell.store.day(it.day) }.live(null).value?.signed } ?: false
@@ -211,12 +210,12 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
             Small(hushed, Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
             Chip("Your hours", false) { shell.tick(); shell.nav.go(Route.DayShape) }
         }
-        Column {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Label("How long")
-                Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
-            }
-            if (parts.isEmpty()) SlideBar(minutes.coerceIn(5, 180), 5..180 step 5, "How long", say = Say::minutes) { handMinutes = it; shell.haptics.play(com.clintdoesdev.resolve.design.Feeling.TICK) }
+        if (parts.isEmpty()) Column {
+            Length(minutes) { handMinutes = it; shell.haptics.play(com.clintdoesdev.resolve.design.Feeling.TICK) }
+            if (minutes == 0) Small("Without a length, the timer counts up.", Modifier.padding(horizontal = 4.dp), size = 15)
+        } else Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Label("How long")
+            Txt(Say.minutes(minutes), type(17, 530), Modifier.padding(end = 4.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("If you ignore it")

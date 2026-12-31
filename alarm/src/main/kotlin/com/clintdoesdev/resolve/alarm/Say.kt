@@ -12,18 +12,18 @@ import com.clintdoesdev.resolve.planner.Stage
 /** What alerts say. State the fact, then offer the choice: no cheering and no guilt. */
 class Say(private val now: Now) {
     fun line(ring: Ring, item: Item): String {
-        val length = Words.minutes(item.minutes)
+        val length = Words.length(item.minutes)
         val due = item.start?.let(Words::time)
         val late = Ladder.lateBy(item, now.local())
         return when (ring.stage) {
-            Stage.HEADS_UP -> if (due != null) "At $due, for $length" else length
-            Stage.CALL -> if (late >= 2) "${late(late)}, $length" else "$length, starts now"
+            Stage.HEADS_UP -> if (due == null) length ?: "Soon" else "At $due" + (length?.let { ", for $it" } ?: "")
+            Stage.CALL -> if (late >= 2) listOfNotNull(late(late), length).joinToString(", ") else if (length != null) "$length, starts now" else "Starts now"
             Stage.CALL_AGAIN, Stage.THIRD_CALL -> late(late)
             Stage.FULL_ALARM -> "${late(late)}. Due ${due ?: "now"}"
             Stage.REMINDER -> "Still open. Due ${due ?: "today"}"
-            Stage.NEXT_PART -> item.spot(now.ms())?.let { "${item.parts[it.index].title}, ${Words.minutes(item.parts[it.index].minutes)}" } ?: length
-            Stage.TIME_UP -> "The planned $length are over"
-            else -> length
+            Stage.NEXT_PART -> item.spot(now.ms())?.let { "${item.parts[it.index].title}, ${Words.minutes(item.parts[it.index].minutes)}" } ?: length.orEmpty()
+            Stage.TIME_UP -> if (length != null) "The planned $length are over" else "The planned time is over"
+            else -> length.orEmpty()
         }
     }
 

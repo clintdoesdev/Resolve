@@ -17,6 +17,9 @@ object Say {
     /** "Six things", "One thing". */
     fun things(n: Int, one: String = "thing", many: String = "${one}s"): String = "${count(n)} ${if (n == 1) one else many}"
 
+    /** The length of something, or null when none was set. */
+    fun length(minutes: Int): String? = minutes.takeIf { it > 0 }?.let(::minutes)
+
     fun minutes(total: Int): String {
         val h = total / 60
         val m = total % 60

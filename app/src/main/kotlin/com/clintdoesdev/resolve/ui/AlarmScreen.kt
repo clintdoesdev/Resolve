@@ -204,7 +204,7 @@ private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, 
     val title = item?.title ?: if (ready) "Time to get up" else if (ring.stage == Stage.WAKE) "Sign the day" else "This is how it rings"
     val sub = when {
         ringing?.speaks == true -> "This is you, on why it matters"
-        item != null -> line ?: Say.minutes(item.minutes)
+        item != null -> (line ?: Say.length(item.minutes)).orEmpty()
         ready -> "The day is signed and waits for you"
         ring.stage == Stage.WAKE -> "Pick your three before the day picks for you"
         else -> "A must rings like this until you act"

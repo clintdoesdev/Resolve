@@ -132,7 +132,7 @@ fun CalendarPage() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (there.map { it as Any } + drafted).forEach { thing ->
                 when (thing) {
-                    is Item -> Event(thing.title, shell.aimOf(thing)?.goal?.title ?: if (thing.must) "Must" else null, thing.start?.let(Say::time), Say.minutes(thing.minutes), barOf(thing)) {
+                    is Item -> Event(thing.title, shell.aimOf(thing)?.goal?.title ?: if (thing.must) "Must" else null, thing.start?.let(Say::time), Say.length(thing.minutes), barOf(thing)) {
                         when {
                             thing.state == State.DONE -> shell.nav.go(Route.ProofOf(thing.id))
                             thing.state.answered -> shell.say(if (thing.state == State.MOVED) "It was moved" else "It was dropped")
@@ -140,7 +140,7 @@ fun CalendarPage() {
                             else -> shell.nav.go(Route.Add(item = thing.id))
                         }
                     }
-                    is com.clintdoesdev.resolve.planner.Step -> Event(thing.title, shell.aimOf(thing.id)?.goal?.title ?: "Repeats", thing.start?.let(Say::time), Say.minutes(thing.minutes), look.track) {
+                    is com.clintdoesdev.resolve.planner.Step -> Event(thing.title, shell.aimOf(thing.id)?.goal?.title ?: "Repeats", thing.start?.let(Say::time), Say.length(thing.minutes), look.track) {
                         shell.nav.go(Route.StepForm(thing.targetId, thing.id))
                     }
                 }
@@ -190,7 +190,7 @@ private fun DayCell(day: LocalDate, end: DayEnd, on: Boolean, past: Boolean, dim
 }
 
 @Composable
-private fun Event(title: String, sub: String?, time: String?, length: String, bar: Color, onClick: () -> Unit) {
+private fun Event(title: String, sub: String?, time: String?, length: String?, bar: Color, onClick: () -> Unit) {
     val look = LocalLook.current
     Row(
         Modifier.press(onClick = onClick).fillMaxWidth().heightIn(min = 66.dp).surface(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 13.dp),
@@ -203,7 +203,7 @@ private fun Event(title: String, sub: String?, time: String?, length: String, ba
         }
         Column(horizontalAlignment = Alignment.End) {
             Txt(time ?: "–", type(17, 530, 1.25f, figures = true), color = if (time == null) look.ink2 else look.ink)
-            Small(length)
+            if (length != null) Small(length)
         }
     }
 }

@@ -38,6 +38,8 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
         asOldPhone = System.getenv("OLD") != null
         if (System.getenv("OLD") == "8") oneGradient = true
         System.getenv("SIZE")?.let(RuntimeEnvironment::setQualifiers)
+        // What "bold text" in the settings of a phone does.
+        if (System.getenv("BOLD") != null) RuntimeEnvironment.getApplication().resources.run { updateConfiguration(android.content.res.Configuration(configuration).apply { fontWeightAdjustment = 300 }, displayMetrics) }
         System.getenv("FONT")?.let { RuntimeEnvironment.setFontScale(it.toFloat()) }
         // y is the last evening of a year, q the last one of its first quarter, r a morning in the second.
         runBlocking { if (name[0] == 'y') Seed.year(app) else if (name[0] == 'q') Seed.year(app, LocalDate.of(2027, 3, 31)) else if (name[0] == 'r') Seed.year(app, LocalDate.of(2027, 4, 6)) else Seed.fill(app, signed = name.take(2) !in setOf("07", "08")) }
@@ -75,6 +77,9 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
             page("13-close-the-day") { it.graph.store.done(Seed.id(it, "Edit video script")); it.now.time = Seed.today.atTime(21, 0); Route.Answer(day = Seed.today.route) },
             page("14-resolved") { it.graph.store.done(Seed.id(it, "Edit video script")); it.graph.store.move(Seed.id(it, "Read 30 pages"), Seed.today.plusDays(1), Reason.TOO_TIRED); Route.Resolved(Seed.today.route) },
             page("18-new-item") { Route.Add(day = Seed.today.route, text = "Call landlord tomorrow 10am 15 min") },
+            page("18-no-length") { Route.Add(day = Seed.today.route, text = "Pray today 8pm") },
+            page("10-counts-up") { it.graph.store.add(com.clintdoesdev.resolve.planner.Item(day = Seed.today, title = "Pray", start = java.time.LocalTime.of(23, 55), minutes = 0)).also { id -> it.graph.store.start(id); it.now.time = it.now.time.plusMinutes(12) }.let { id -> Route.Focus(id) } },
+            page("09-today-counts-up") { it.graph.store.add(com.clintdoesdev.resolve.planner.Item(day = Seed.today, title = "Pray", start = java.time.LocalTime.of(23, 55), minutes = 0)).also { id -> it.graph.store.start(id); it.now.time = it.now.time.plusMinutes(12) }; Route.Today },
             page("18-quiet-hours") { Route.Add(day = Seed.today.route, text = "Pray tomorrow 5am 15 min") },
             page("19-sounds") { Route.Sounds },
             page("20-the-year") { Route.Goals },

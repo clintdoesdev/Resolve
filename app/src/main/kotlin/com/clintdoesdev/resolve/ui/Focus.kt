@@ -43,6 +43,7 @@ import com.clintdoesdev.resolve.design.LensDriver
 import com.clintdoesdev.resolve.design.LocalLook
 import com.clintdoesdev.resolve.design.Pill
 import com.clintdoesdev.resolve.design.RoundButton
+import com.clintdoesdev.resolve.design.SoftPill
 import com.clintdoesdev.resolve.design.Small
 import com.clintdoesdev.resolve.design.Sound
 import com.clintdoesdev.resolve.design.TopBar
@@ -64,6 +65,7 @@ import kotlinx.coroutines.delay
 
 /** Where the middle of the timer sits, in parts of the screen. */
 private const val MIDDLE = .455f
+private const val HOUR = 60 * Item.MINUTE
 
 /** The time left, inside the glass. */
 @Composable
@@ -92,6 +94,9 @@ fun FocusPage(id: Long) {
         onPause = { shell.tick(); shell.act { if (it?.paused == true) shell.store.start(id) else shell.store.pause(id) } },
         onMore = { shell.tick(); shell.act { shell.store.extend(id) } },
         onNext = { shell.haptics.play(Feeling.PASS); shell.act { shell.store.nextPart(id) } },
+        onWait = if (it?.state == State.RUNNING && it.start != null && it.ahead(shell.now)) {
+            { shell.tick(); shell.act { shell.store.wait(id); shell.say("${it.title} waits for ${Say.time(it.start!!)}") } }
+        } else null,
         onDone = { it?.let(shell::finishFocus) },
     )
     if (it?.parts.orEmpty().isEmpty()) FirstTime("focus", Guide.Timing, ready = it?.state == State.RUNNING) else FirstTime("parts", Guide.Parts, ready = it?.state == State.RUNNING)
@@ -100,12 +105,13 @@ fun FocusPage(id: Long) {
 /** How much of the time is left. In a routine that is the time of the part that is on. */
 internal fun part(item: Item, ms: Long): Float = when {
     item.parts.isNotEmpty() -> item.spot(ms)?.let { 1 - it.passed } ?: 0f
-    item.plannedMs <= 0 -> 0f
+    // Nothing to count down from. The ring fills once an hour, like the hand of a clock.
+    item.endless -> (item.workedMs(ms) % HOUR / HOUR.toFloat()).coerceAtLeast(.012f)
     else -> (item.leftMs(ms).toFloat() / item.plannedMs).coerceIn(0f, 1f)
 }
 
 @Composable
-fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onNext: () -> Unit, onDone: () -> Unit) {
+fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onNext: () -> Unit, onWait: (() -> Unit)? = null, onDone: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         // On a charger it is a clock on the desk. Otherwise the screen may sleep: the timer goes on on the lock screen.
@@ -131,11 +137,13 @@ fun FocusBody(item: Item?, line: String?, onBack: (() -> Unit)?, onMove: () -> U
             if (LocalWindowInfo.current.containerDpSize.height < 480.dp) Unit else if (item.parts.isNotEmpty()) Small(
                 if (spot == null) "That was all of it" else "${spot.index + 1} of ${item.parts.size}" + if (next == null) ", the last one" else "", size = 15, align = TextAlign.Center,
             ) else if (line != null) Small(line, size = 15, align = TextAlign.Center)
+            // It was started long before its time, by accident perhaps.
+            if (onWait != null) SoftPill("Wait for ${Say.time(item.start!!)}", icon = Icons.Clock, onClick = onWait)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 RoundButton(if (item.paused) Icons.Play else Icons.Pause, if (item.paused) "Go on" else "Pause", size = 66.dp, iconSize = 24.dp, onClick = onPause)
                 if (next != null) Pill("Next: ${next.title.replaceFirstChar { it.lowercase() }}", Modifier.weight(1f), Icons.Skip, height = 66.dp, style = type(17, 560, 1.2f), onClick = onNext)
                 else Pill("Done", Modifier.weight(1f), Icons.Check, height = 66.dp, style = type(18, 560, 1.2f), onClick = onDone)
-                if (item.parts.isEmpty()) Box(Modifier.press("Add 15 minutes", onClick = onMore).size(66.dp).surface(CircleShape), Alignment.Center) { Txt("+15", type(17, 530, figures = true)) }
+                if (item.parts.isEmpty() && !item.endless) Box(Modifier.press("Add 15 minutes", onClick = onMore).size(66.dp).surface(CircleShape), Alignment.Center) { Txt("+15", type(17, 530, figures = true)) }
             }
         }
     }
@@ -158,7 +166,7 @@ private fun rememberSpot(item: Item): Spot? {
 /** "16:00 to 17:00": from when it was started to when the time is up. */
 private fun spanOf(item: Item, now: com.clintdoesdev.resolve.data.Now): String {
     val from = Say.time(now.localAt(item.startedAt!!).toLocalTime())
-    val to = item.endsAt?.let { Say.time(now.localAt(it).toLocalTime()) } ?: return "Started at $from"
+    val to = item.endsAt?.let { Say.time(now.localAt(it).toLocalTime()) } ?: return if (item.endless) "Since $from" else "Started at $from"
     return "$from to $to"
 }
 
@@ -181,24 +189,24 @@ fun FocusClock(item: Item?, glass: LensDriver, done: Boolean, modifier: Modifier
         while (item != null && !done) {
             ms = now.ms()
             if (!item.paused) glass.timeLeft(part(item, ms))
-            delay(1000 - (item.leftMs(ms).let { if (item.paused) 0 else 1000 - it % 1000 }) % 1000)
+            delay(if (item.endless) 1000 - (if (item.paused) 0 else item.workedMs(ms) % 1000) else 1000 - (item.leftMs(ms).let { if (item.paused) 0 else 1000 - it % 1000 }) % 1000)
         }
     }
     if (item == null) return
     val spot = item.spot(ms)
-    val left = ((spot?.leftMs ?: item.leftMs(ms)) + 999) / 1000
+    val left = if (item.endless) item.workedMs(ms) / 1000 else ((spot?.leftMs ?: item.leftMs(ms)) + 999) / 1000
     // The next part begins with a push, so nobody has to look at the clock for it.
     var before by remember(item.id) { mutableStateOf(spot?.index) }
     LaunchedEffect(spot?.index) {
         if (spot != null && before != null && before != spot.index) { glass.shake(.045f); haptics?.play(Feeling.LAND) }
         before = spot?.index
     }
-    val said = Say.minutes(((left + 59) / 60).toInt())
+    val said = if (item.endless) timerSaid(item, ms) else Say.minutes(((left + 59) / 60).toInt()) + " left"
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         val r = glass.timerRadius
         if (item.parts.isNotEmpty() && !done) Box(Modifier.offset(y = (glass.height * MIDDLE - r - 26).dp).clearAndSetSemantics { }) { PartsRing(item, ms, r) }
         Box(
-            Modifier.offset(y = (glass.height * MIDDLE - r).dp).size((r * 2).dp).then(modifier).clearAndSetSemantics { contentDescription = if (done) "Done" else (spot?.let { "${item.parts[it.index].title}, " } ?: "") + if (item.paused) "Paused, $said left" else "$said left" },
+            Modifier.offset(y = (glass.height * MIDDLE - r).dp).size((r * 2).dp).then(modifier).clearAndSetSemantics { contentDescription = if (done) "Done" else (spot?.let { "${item.parts[it.index].title}, " } ?: "") + if (item.paused && !item.endless) "Paused, $said" else said },
             Alignment.Center,
         ) {
             AnimatedContent(done, transitionSpec = { fadeIn(androidx.compose.animation.core.tween(500, 160)) togetherWith fadeOut(androidx.compose.animation.core.tween(160)) }, label = "clock") { over ->
@@ -207,7 +215,7 @@ fun FocusClock(item: Item?, glass: LensDriver, done: Boolean, modifier: Modifier
                     // The glass gets smaller on a phone that lies on its side, and the words go with it.
                     val size = min(r / 140, 1f)
                     Txt(text, type(((if (left >= 3600) 48 else 62) * size).toInt(), 300, 1f, -.045f, figures = true).inGlass(), color = if (item.paused) look.ink2 else look.ink, lines = 1)
-                    val under = if (left == 0L) "Time is up" else if (item.paused) "Paused" else spot?.let { item.parts[it.index].title }
+                    val under = if (left == 0L && !item.endless) "Time is up" else if (item.paused) "Paused" else spot?.let { item.parts[it.index].title }
                     if (under != null) Txt(under, type(max(11, (15 * size).toInt()), 450, 1.25f).inGlass(), Modifier.padding(top = 4.dp).widthIn(max = (r * 1.25f).dp), look.ink2, align = TextAlign.Center, lines = if (size < .8f) 1 else 2)
                 }
             }

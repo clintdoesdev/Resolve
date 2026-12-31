@@ -28,6 +28,8 @@ Rules 1 to 4 live in `planner/Rules.kt`, and each has its own test.
 | `app` | Pages, pop-ups, widgets, and the wiring in `Graph.kt` | all of them |
 
 - A change of plan goes through `Rules.edit`, so that what runs, what rings and what the lock screen says stay in step with it. Something that runs and gets a later time waits again. A repeating step takes the open items it already made along (`Store.follow`).
+- Never fill in what nobody said. An item without a length has `minutes = 0` (`Item.endless`): its timer counts up, there is no "time is up", and pages leave the length out (`Say.length`).
+- Only a button starts something, and more than 15 minutes before its time it asks first (`Item.early`). A start that came too early can be taken back (`Store.wait`).
 - `planner` never imports `android.*`. The time is passed in, never read inside.
 - `Store` is the only way to the database. A change is one transaction, goes through `Rules`, and calls `changed`, which sets the alarms again and redraws the widgets.
 - When a table changes, the version of the database goes up. `data/schemas` keeps every version, and `MigrationTest` updates a real one of the old kind. New columns in a backup need a default, so old files still open.
@@ -144,7 +146,7 @@ It gives up on a window that waits half a second for room to draw, which happens
 ```
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
-- `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text, `PLAIN=1` the simple glass and `OLD=1` a phone below Android 13. `FILM=1` lets the `film` tests of `MomentsTest` draw a pull picture by picture. Without `--rerun`, Gradle does not notice that one of these changed.
+- `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text, `BOLD=1` the bold text of a phone's settings, `PLAIN=1` the simple glass and `OLD=1` a phone below Android 13. `FILM=1` lets the `film` tests of `MomentsTest` draw a pull picture by picture. Without `--rerun`, Gradle does not notice that one of these changed.
 - `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart, the midnight between two years and a wake-up alarm the morning after. GitHub runs it on four versions of Android after every push to `main`, and keeps the pictures. Run workflow checks the alarms (`--alarms`) on five more.
 - Never call a change to the alarms finished before that script passes.
 

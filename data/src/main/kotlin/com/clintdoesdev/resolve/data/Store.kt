@@ -148,6 +148,9 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
     /** On to the next part of a routine, before the time of this one is over. */
     suspend fun nextPart(id: Long) = write { t.update(Rules.nextPart(need(id), now.ms()).row()) }
 
+    /** Back to waiting, for something that was started long before its time. */
+    suspend fun wait(id: Long) = write { t.update(Rules.wait(need(id), now.local()).row()) }
+
     suspend fun pause(id: Long) = write { t.update(Rules.pause(need(id), now.ms()).row()) }
     suspend fun extend(id: Long, minutes: Int = 15) = write {
         t.update(Rules.extend(need(id), minutes).row())
