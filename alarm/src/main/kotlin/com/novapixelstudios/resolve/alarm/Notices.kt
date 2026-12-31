@@ -23,6 +23,7 @@ import com.novapixelstudios.resolve.design.Links
 import com.novapixelstudios.resolve.design.Look
 import com.novapixelstudios.resolve.design.handFont
 import com.novapixelstudios.resolve.planner.Item
+import com.novapixelstudios.resolve.planner.Ladder
 import com.novapixelstudios.resolve.planner.LinkKind
 import com.novapixelstudios.resolve.planner.Ring
 import com.novapixelstudios.resolve.planner.Rules
@@ -73,7 +74,7 @@ class Notices(private val context: Context, private val now: Now, private val do
             )
             ring.itemId != null -> null
             ring.stage == Stage.CLOSE_DAY -> Triple(THE_DAY, 1, closeDay(ring, saved))
-            ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over))
+            ring.stage == Stage.WAKE -> Triple(THE_DAY, 2, morning(ring, over, saved.plan.signed(ring.at.toLocalDate())))
             ring.stage == Stage.SAVE -> Triple(THE_DAY, SAVE, save(ring, saved, over))
             else -> Triple(THE_DAY, 3, test(ring, over))
         }
@@ -95,7 +96,9 @@ class Notices(private val context: Context, private val now: Now, private val do
         manager.activeNotifications.filter { it.tag == ITEM && it.id !in open && it.id !in timeUp }.forEach { manager.cancel(it.tag, it.id) }
         val waiting = saved.plan.items.any { it.day <= now.localAt(at).toLocalDate() && !it.state.answered }
         if (!waiting) manager.cancel(THE_DAY, 1)
-        if (saved.plan.days.any { it.date == now.localAt(at).toLocalDate() && it.signed }) manager.cancel(THE_DAY, 2)
+        // A day that was signed after midnight has nothing left to ask in the morning, but its wake-up alarm still has to be seen.
+        val today = now.localAt(at).toLocalDate()
+        if (saved.plan.signed(today) && (!saved.plan.wakeAlarm || saved.plan.isUp(today, now::localAt) || now.localAt(at) >= today.atTime(saved.plan.hours.wake).plusMinutes(WOKEN))) manager.cancel(THE_DAY, 2)
         if (saved.plan.atRisk == 0 || saved.plan.days.any { it.date == now.localAt(at).toLocalDate() && it.closed }) hideSave()
         val running = saved.plan.items.filter { it.state == State.RUNNING }.minByOrNull { it.paused }
         if (running != null) post(TIMER, 1, timer(running, saved.lines[running.id])) else manager.cancel(TIMER, 1)
@@ -246,10 +249,11 @@ class Notices(private val context: Context, private val now: Now, private val do
         }
     }
 
-    private fun morning(ring: Ring, over: Boolean): Notification = base(if (ring.loud) ALARMS else DAY)
-        .setContentTitle(context.getString(R.string.sign_the_day))
-        .setContentText(context.getString(R.string.sign_the_day_sub))
-        .setContentIntent(activity(doors.sign(), "sign"))
+    private fun morning(ring: Ring, over: Boolean, signed: Boolean): Notification = base(if (ring.loud) ALARMS else DAY)
+        .setContentTitle(context.getString(if (signed) R.string.get_up else R.string.sign_the_day))
+        .setContentText(context.getString(if (signed) R.string.get_up_sub else R.string.sign_the_day_sub))
+        // Whoever taps it is up, so it leads to the page that ends the alarm for today, or past it to signing the day.
+        .setContentIntent(if (signed) activity(doors.alarm(ring), "up") else activity(doors.sign(), "sign"))
         .setCategory(if (ring.loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
         .setAutoCancel(true)
         .setSilent(over)
@@ -284,6 +288,9 @@ class Notices(private val context: Context, private val now: Now, private val do
         internal const val ITEM = "item"
         internal const val THE_DAY = "the-day"
         private const val SAVE = 4
+
+        /** Minutes from the wake-up time to the end of its last round. */
+        private const val WOKEN = (Ladder.ROUNDS - 1) * (Ladder.ROUND + Ladder.GAP) + Ladder.ROUND
 
         internal fun idOf(itemId: Long): Int = (itemId % Int.MAX_VALUE).toInt()
     }

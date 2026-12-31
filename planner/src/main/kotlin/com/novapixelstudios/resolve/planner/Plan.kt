@@ -15,6 +15,8 @@ data class Due(val ring: Ring, val item: Item?)
 data class Plan(
     val hours: Hours = Hours(),
     val wakeAlarm: Boolean = false,
+    /** The last day whose wake-up alarm was answered. */
+    val up: LocalDate? = null,
     /** Mornings and closing times only ring once the app is set up. */
     val welcomed: Boolean = true,
     val days: List<Day> = emptyList(),
@@ -28,6 +30,10 @@ data class Plan(
     /** The last seven days of the chain, up to today. Null is a day before the first one. */
     val week: List<LinkKind?> = emptyList(),
 ) {
+    /** Whether [date] needs no wake-up alarm any more: it was answered, or the day was signed after the time it is set for. */
+    fun isUp(date: LocalDate, localAt: (Long) -> LocalDateTime): Boolean =
+        up == date || days.any { day -> day.date == date && day.signedAt?.let { localAt(it) >= date.atTime(hours.wake) } == true }
+
     /** What rings next for each item, and for the day itself. Worked out from scratch every time. */
     fun next(now: LocalDateTime, localAt: (Long) -> LocalDateTime, nowMs: Long? = null): List<Due> {
         val ladder = Ladder(hours, wakeAlarm)
@@ -49,8 +55,7 @@ data class Plan(
             }
             if (welcomed) ladder.save(dayOf[today] ?: Day(today), items.filter { it.day == today }, now, atRisk)?.let { add(Due(it, null)) }
             if (welcomed) {
-                fun signed(date: LocalDate) = dayOf[date]?.signed == true
-                ladder.morning(now, ::signed) { hours.restsOn(it, dayOf[it]) }?.let { add(Due(it, null)) }
+                ladder.morning(now, { dayOf[it]?.signed == true }, { hours.restsOn(it, dayOf[it]) }, { isUp(it, localAt) })?.let { add(Due(it, null)) }
             }
             tests.filter { it > now }.minOrNull()?.let { add(Due(Ring(null, Stage.TEST, it, loud = false), null)) }
         }

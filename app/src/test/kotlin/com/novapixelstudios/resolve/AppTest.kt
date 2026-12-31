@@ -741,6 +741,27 @@ class AppTest {
         assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in wanted)
     }
 
+    @Test fun `the alarms need no clock and no calendar app`() {
+        val wanted = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        for (other in listOf(Manifest.permission.SET_ALARM, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)) assertFalse(other in wanted, other)
+    }
+
+    @Test fun `the wake-up alarm on a day signed at night only asks to get up`() {
+        now { app.graph.settings.update { it.copy(wakeAlarm = true) }; Seed.fill(app, signed = false) }
+        app.now.time = today.atTime(0, 20)
+        now { Seed.sign(app) }
+        welcomed()
+        val wake = app.graph.settings.now.hours.wake
+        app.now.time = today.atTime(wake)
+        ActivityScenario.launch<AlarmActivity>(AppDoors(app).alarm(Ring(null, Stage.WAKE, app.now.time))).use {
+            pass(600)
+            sees("Time to get up")
+            pressLabel("Swipe up to get up")
+            pass(1200)
+            soon { assertEquals(today, app.graph.settings.now.up) }
+        }
+    }
+
     @Test fun `only pages of the app can be asked for`() {
         assertNull(AppDoors.routeOf(Intent().putExtra("open", "not a page")))
         assertNull(AppDoors.routeOf(Intent()))

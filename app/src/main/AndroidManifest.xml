@@ -3,9 +3,6 @@
 
     <!-- RESOLVE never asks for internet access. A test checks the merged manifest for it. -->
 
-    <!-- Copies musts to the phone's own Clock app, when that is switched on in Settings. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-
     <!-- To record why a goal matters, and for alarms that end with a code or a photo. Both are asked for when they are used, and never needed for anything else. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -18,9 +15,6 @@
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.SET_ALARM" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />

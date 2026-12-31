@@ -500,6 +500,7 @@ class Store internal constructor(private val db: ResolveDatabase, private val se
         return Plan(
             hours = s.hours,
             wakeAlarm = s.wakeAlarm,
+            up = s.up,
             welcomed = s.welcomed,
             days = (-1L..ahead + 1).map { dayOf(today.plusDays(it)) },
             items = items,

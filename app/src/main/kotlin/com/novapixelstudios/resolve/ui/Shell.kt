@@ -116,9 +116,6 @@ class Shell(val graph: Graph, val nav: Nav, val glass: LensDriver, private val s
 
     fun later(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
-    /** Sets the musts in the phone's own Clock app as well, when that is switched on. Set by the activity. */
-    var copyMusts: (List<Item>) -> Unit = {}
-
     fun aimOf(stepId: Long?): Aim? = if (stepId == null) null else aims.firstOrNull { aim -> aim.steps.any { it.id == stepId } }
     fun aimOf(item: Item): Aim? = aimOf(item.stepId)
     fun stepOf(item: Item): Step? = aimOf(item)?.steps?.firstOrNull { it.id == item.stepId }

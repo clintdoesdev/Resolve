@@ -1,12 +1,10 @@
 package com.novapixelstudios.resolve
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.AlarmClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,9 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.novapixelstudios.resolve.data.Theme
-import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.ui.Root
 import com.novapixelstudios.resolve.ui.isDark
+import kotlinx.coroutines.launch
 
 /** The app draws behind the bars of the system, whose icons follow the theme of the app and not the one of the phone. */
 internal fun ComponentActivity.bars(dark: Boolean) {
@@ -52,10 +50,12 @@ class MainActivity : ComponentActivity() {
                 val to = asked ?: return@LaunchedEffect
                 asked = null
                 if (!graph.settings.now.welcomed) return@LaunchedEffect
+                // Someone tapped "Sign the day" on the notification or a widget, so the wake-up alarm has done its work.
+                if (to is Route.Sign) launch { graph.alarms.awake() }
                 nav.start(Route.Today)
                 nav.go(to)
             }
-            Root(graph, nav, onReady = { ready = true }, copyMusts = ::copyToClock)
+            Root(graph, nav, onReady = { ready = true })
         }
     }
 
@@ -75,19 +75,5 @@ class MainActivity : ComponentActivity() {
                 Theme.AUTO -> R.style.Theme_Resolve_Start_Auto
             },
         )
-    }
-
-    /** A second alarm in the phone's own Clock app. It rings even when the phone has closed this one. */
-    private fun copyToClock(musts: List<Item>) {
-        if (!graph.settings.now.clockBackup) return
-        val now = graph.now.local()
-        for (item in musts) {
-            val start = item.start ?: continue
-            if (item.day.atTime(start) <= now || item.day != now.toLocalDate()) continue
-            val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
-                .putExtra(AlarmClock.EXTRA_HOUR, start.hour).putExtra(AlarmClock.EXTRA_MINUTES, start.minute)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, item.title).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            try { startActivity(alarm) } catch (_: ActivityNotFoundException) { return } catch (_: SecurityException) { return }
-        }
     }
 }

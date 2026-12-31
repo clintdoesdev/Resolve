@@ -22,10 +22,10 @@ data class Settings(
     val sound: Boolean = true,
     val vibrate: Boolean = true,
     val name: String = "",
-    /** Rings in the morning and opens straight into signing the day. */
+    /** Rings in the morning, three times until someone is up, and opens straight into signing the day. */
     val wakeAlarm: Boolean = false,
-    /** Copies musts to the phone's own Clock app. */
-    val clockBackup: Boolean = false,
+    /** The last day whose wake-up alarm was answered. */
+    val up: LocalDate? = null,
     /** A plain 520 Hz tone in place of the piano, for heavy sleepers. */
     val plainAlarm: Boolean = false,
     /** Painted glass, for phones that are too slow for the one that bends. Until someone chooses, the app finds out by itself. */
@@ -86,7 +86,7 @@ class SettingsStore(context: Context) {
             vibrate = prefs.getBoolean("vibrate", base.vibrate),
             name = prefs.getString("name", null).orEmpty(),
             wakeAlarm = prefs.getBoolean("wakeAlarm", base.wakeAlarm),
-            clockBackup = prefs.getBoolean("clockBackup", base.clockBackup),
+            up = prefs.getLong("up", -1).takeIf { it >= 0 }?.let(::dateOf),
             plainAlarm = prefs.getBoolean("plainAlarm", base.plainAlarm),
             // Not "plainGlass": the glass costs less than it did then, so every phone is measured once more.
             plainGlass = if (prefs.contains("simpleGlass")) prefs.getBoolean("simpleGlass", false) else null,
@@ -117,7 +117,7 @@ class SettingsStore(context: Context) {
         putBoolean("vibrate", s.vibrate)
         putString("name", s.name)
         putBoolean("wakeAlarm", s.wakeAlarm)
-        putBoolean("clockBackup", s.clockBackup)
+        putLong("up", s.up?.toEpochDay() ?: -1)
         putBoolean("plainAlarm", s.plainAlarm)
         s.plainGlass?.let { putBoolean("simpleGlass", it) } ?: remove("simpleGlass")
         putString("backupFolder", s.backupFolder)

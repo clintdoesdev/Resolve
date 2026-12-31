@@ -367,6 +367,26 @@ class AlarmsTest {
     }
 
     @Test
+    fun `the wake-up alarm comes back until someone is up`() = runBlocking<Unit> {
+        settings.update { it.copy(wakeAlarm = true, welcomed = true) }
+        at(0, 20)
+        day(study)
+        fun wake() = manager.scheduledAlarms.map { Alarms.ringOf(shadowOf(it.operation).savedIntent)!! }.single { it.stage == Stage.WAKE }.at
+        assertEquals(tuesday.atTime(6, 0), wake(), "the day is signed, and still has to begin")
+        alarms.awake()
+        assertEquals(tuesday.atTime(6, 0), wake(), "a look at the phone at night changes nothing")
+        at(6)
+        ring()
+        assertEquals(tuesday.atTime(6, 7), wake())
+        assertTrue(notices.activeNotifications.isNotEmpty() || alarms.ringing.value != null || shadowOf(context).peekNextStartedService() != null)
+        // Also before the first unlock.
+        unlocked(false)
+        alarms.awake()
+        assertEquals(tuesday.plusDays(1).atTime(6, 0), wake())
+        assertEquals(tuesday, PlanFile(context, now).read().plan.up)
+    }
+
+    @Test
     fun `channels have no sound of their own`() {
         val channels = context.getSystemService(NotificationManager::class.java).notificationChannels
         assertEquals(4, channels.size)

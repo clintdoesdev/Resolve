@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
+import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.design.Card
 import com.novapixelstudios.resolve.design.Chip
 import com.novapixelstudios.resolve.design.Field
@@ -110,6 +111,15 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
     val passed = old == null && repeats.isEmpty() && date == today && time != null && time <= shell.now.toLocalTime()
     val signed = old?.let { remember(it.day) { shell.store.day(it.day) }.live(null).value?.signed } ?: false
     val aim = shell.aimOf(stepId)
+    // Quiet hours and rest days are kept, whatever is asked for. Whoever counts on this item to ring has to know.
+    val hours = shell.settings.hours
+    val row = remember(date) { shell.store.day(date) }.live(null).value
+    val hushed = when {
+        time == null || passed || date == SOMEDAY && repeats.isEmpty() -> null
+        !hours.awakeAt(time) -> "${Say.time(time)} is in your quiet hours. It will show, but make no sound."
+        repeats.isEmpty() && hours.restsOn(date, row) -> "That is a rest day. It will show, but make no sound."
+        else -> null
+    }
 
     val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -184,6 +194,10 @@ fun AddPage(id: Long?, day: LocalDate?, said: String? = null) {
         if (passed) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Small("${Say.time(time)} has passed today.", Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
             Chip("Use tomorrow", false) { shell.tick(); handDate = today.plusDays(1) }
+        }
+        if (hushed != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Small(hushed, Modifier.weight(1f).padding(start = 4.dp), size = 15, color = look.emberInk)
+            Chip("Your hours", false) { shell.tick(); shell.nav.go(Route.DayShape) }
         }
         Column {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

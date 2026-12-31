@@ -66,7 +66,6 @@ import com.novapixelstudios.resolve.design.ResolveTheme
 import com.novapixelstudios.resolve.design.Tab
 import com.novapixelstudios.resolve.guide.PopUps
 import com.novapixelstudios.resolve.guide.spot
-import com.novapixelstudios.resolve.planner.Item
 import com.novapixelstudios.resolve.planner.Quarter
 import com.novapixelstudios.resolve.planner.Stop
 import com.novapixelstudios.resolve.route
@@ -94,14 +93,13 @@ fun lightNow(graph: Graph): Light {
 
 /** The whole app: what it knows, and the theme with the light of the quarter. */
 @Composable
-fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}, copyMusts: (List<Item>) -> Unit = {}) = ResolveTheme(isDark(graph) || nav.top.night) {
+fun Root(graph: Graph, nav: Nav, onReady: () -> Unit = {}) = ResolveTheme(isDark(graph) || nav.top.night) {
     val scope = rememberCoroutineScope()
     val calm = LocalCalm.current
     val settings by graph.settings.flow.live(graph.settings.now)
     val glass = remember { LensDriver(calm, onSlow = graph::plainGlass) }
     val shell = remember { Shell(graph, nav, glass, scope) }
 
-    shell.copyMusts = copyMusts
     LaunchedEffect(Unit) { glass.run() }
     LaunchedEffect(Unit) { graph.store.aims().follow { shell.aims = it; onReady() } }
     LaunchedEffect(shell.today) { graph.store.history(shell.today).follow { shell.history = it } }

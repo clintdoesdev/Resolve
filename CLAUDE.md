@@ -48,6 +48,8 @@ A routine has one more: when the time of a part is over, `heads_up` at half volu
 
 The day itself has three more: signing in the morning, closing time and every half hour after it, and the evening save. That one comes half an hour before closing time, once, and only when a chain of three days or more would end tonight and no spare link would hold it.
 
+RESOLVE is the only alarm app its owner needs. It sets everything itself, and never asks for a clock or calendar app or its permissions: `AppTest` checks that. The wake-up alarm, when switched on, takes the place of the quiet note in the morning. It is a full alarm of three rounds and ends for the day in one of three ways: the glass is pulled (`Alarms.awake`), "Sign the day" is opened from its notification, or the day is signed after that time. A day that was signed at night still rings. Whoever gives an item a time that will be silent is told so on the add page.
+
 - Only the three musts of a day can be relentless, and a must needs a start time.
 - A full alarm is three rounds, five minutes apart. A round is six rings: 12 seconds of sound, 10 of rest, at a volume of 0.5, 0.7, 0.85, then 1.
 - A call has three answers: Start, 10 min, Can't. "10 min" works twice for one item. "Can't" opens Move and Drop.
@@ -142,7 +144,7 @@ It gives up on a window that waits half a second for room to draw, which happens
 
 - `AppTest` uses the app the way a person does. Add a flow there when you add one to the app.
 - `ShotsTest`, `MomentsTest` and `WidgetsTest` draw real pictures of every page when `SHOTS` names a folder. Look at them after every change to a page, in both themes: `SHOTS=/tmp/shots THEMES=DARK,LIGHT ./gradlew :app:testDebugUnitTest --rerun --tests '*ShotsTest'`. `ONLY=streak,eve` draws a few of them, `SIZE=+w360dp-h640dp` a small phone, `SIZE=+w844dp-h390dp-land` one on its side, `FONT=1.5` large text, `PLAIN=1` the simple glass and `OLD=1` a phone below Android 13. `FILM=1` lets the `film` tests of `MomentsTest` draw a pull picture by picture. Without `--rerun`, Gradle does not notice that one of these changed.
-- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart and the midnight between two years. GitHub runs it on four versions of Android after every push to `main`, and keeps the pictures. Run workflow checks the alarms (`--alarms`) on five more.
+- `tools/phone_check.py` uses the preview app on a phone or an emulator, with a call, a full alarm, a restricted battery setting, a restart, the midnight between two years and a wake-up alarm the morning after. GitHub runs it on four versions of Android after every push to `main`, and keeps the pictures. Run workflow checks the alarms (`--alarms`) on five more.
 - Never call a change to the alarms finished before that script passes.
 
 ## GitHub

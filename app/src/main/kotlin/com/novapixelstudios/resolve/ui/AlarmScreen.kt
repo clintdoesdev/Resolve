@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novapixelstudios.resolve.Graph
 import com.novapixelstudios.resolve.Route
 import com.novapixelstudios.resolve.alarm.Ringing
+import com.novapixelstudios.resolve.alarm.signed
 import com.novapixelstudios.resolve.design.Backdrop
 import com.novapixelstudios.resolve.design.Feeling
 import com.novapixelstudios.resolve.design.Icons
@@ -83,6 +84,8 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
     val saved = remember(ring) { alarms.saved() }
     var item by remember(ring.itemId) { mutableStateOf(saved.plan.items.firstOrNull { it.id == ring.itemId }) }
     val line = saved.lines[ring.itemId]
+    // A morning whose day was signed after midnight has nothing left to sign.
+    val ready = remember(ring) { ring.stage == Stage.WAKE && saved.plan.signed(ring.at.toLocalDate()) }
     var started by remember(ring.itemId) { mutableStateOf(false) }
     // The glass flies over this page and shows it on its way. Then it has become the timer.
     var landed by remember(ring.itemId) { mutableStateOf(false) }
@@ -143,7 +146,7 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
                     val silence = { graph.haptics.play(Feeling.TICK); alarms.silence() }
                     val answer: () -> Unit = { if (!started) ring.itemId?.let { onOpen(Route.Answer(item = it)) } }
                     val room = Modifier.makeRoom(glass)
-                    if (stop == Stop.SWIPE) Calling(ring, item, line, now, ringing, room, silence, answer)
+                    if (stop == Stop.SWIPE) Calling(ring, item, line, now, ringing, ready, room, silence, answer)
                     else LockedAlarm(
                         "${Say.time(now.toLocalTime())}, ${lateSaid(item, now).lowercase()}", item?.title.orEmpty(), stop, settings.stopCode, open, graph.haptics, onOpen = ::unlock,
                         end = { if (ringing != null) RoundButton(Icons.SoundOff, "Silence this round", Modifier.align(Alignment.CenterEnd), iconSize = 20.dp, onClick = silence) },
@@ -163,13 +166,17 @@ fun AlarmScreen(graph: Graph, ring: Ring, onOpen: (Route) -> Unit, onClose: () -
             }
             if (started) FocusClock(item, glass, done, Modifier.arrive(landed, long = 500), graph.haptics)
             else Dome(
-                if (shut) "Still locked" else when (ring.stage) { Stage.WAKE -> "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
+                if (shut) "Still locked" else when (ring.stage) { Stage.WAKE -> if (ready) "Swipe up to get up" else "Swipe up to sign"; Stage.TEST -> "Swipe up to stop"; else -> "Swipe up to start" },
                 glass, graph.haptics, strong = true, enabled = !shut,
             ) {
                 val id = ring.itemId
                 when {
                     id != null -> begin(id)
-                    ring.stage == Stage.WAKE -> { alarms.silence(); onOpen(Route.Sign(now.toLocalDate().route)) }
+                    ring.stage == Stage.WAKE -> {
+                        graph.haptics.play(Feeling.TICK)
+                        // Written down before the page goes, or the next round would still come.
+                        scope.launch { alarms.awake(); onOpen(if (ready) Route.Today else Route.Sign(now.toLocalDate().route)) }
+                    }
                     else -> { graph.haptics.play(Feeling.TICK); alarms.silence(); alarms.notices.clearTest(); onClose() }
                 }
             }
@@ -187,17 +194,18 @@ private fun Answers(modifier: Modifier, onAnswer: () -> Unit) {
 }
 
 @Composable
-private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, ringing: Ringing?, room: Modifier, onSilence: () -> Unit, onAnswer: () -> Unit) {
+private fun Calling(ring: Ring, item: Item?, line: String?, now: LocalDateTime, ringing: Ringing?, ready: Boolean, room: Modifier, onSilence: () -> Unit, onAnswer: () -> Unit) {
     val look = LocalLook.current
     val tag = when {
         ring.stage == Stage.WAKE -> "Good morning"
         ring.stage == Stage.TEST -> "Test"
         else -> lateSaid(item, now)
     }
-    val title = item?.title ?: if (ring.stage == Stage.WAKE) "Sign the day" else "This is how it rings"
+    val title = item?.title ?: if (ready) "Time to get up" else if (ring.stage == Stage.WAKE) "Sign the day" else "This is how it rings"
     val sub = when {
         ringing?.speaks == true -> "This is you, on why it matters"
         item != null -> line ?: Say.minutes(item.minutes)
+        ready -> "The day is signed and waits for you"
         ring.stage == Stage.WAKE -> "Pick your three before the day picks for you"
         else -> "A must rings like this until you act"
     }

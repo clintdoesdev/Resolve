@@ -1,5 +1,6 @@
 package com.novapixelstudios.resolve.planner
 
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -126,13 +127,21 @@ class Ladder(private val hours: Hours, private val wakeAlarm: Boolean = false) {
         return if (at > now && hours.awakeAt(at.toLocalTime())) Ring(null, Stage.SAVE, at, loud = hours.loudAt(at, day)) else null
     }
 
-    /** The first alert of a morning: a real alarm if that is switched on, a quiet note to sign the day if not. */
-    fun morning(now: LocalDateTime, isSigned: (java.time.LocalDate) -> Boolean, isRest: (java.time.LocalDate) -> Boolean): Ring? {
+    /**
+     * The first alert of a morning. Without the wake-up alarm it is a quiet note to sign the day, for a day that is not signed.
+     * With it, it is a real alarm in three rounds, until someone is up: a day that was signed after midnight still has to begin.
+     */
+    fun morning(now: LocalDateTime, isSigned: (LocalDate) -> Boolean, isRest: (LocalDate) -> Boolean, isUp: (LocalDate) -> Boolean = isSigned): Ring? {
         for (ahead in 0L..7L) {
             val date = now.toLocalDate().plusDays(ahead)
             val at = date.atTime(hours.wake)
-            if (at <= now || isRest(date) || isSigned(date)) continue
-            return Ring(null, Stage.WAKE, at, loud = wakeAlarm)
+            if (isRest(date)) continue
+            if (!wakeAlarm) {
+                if (at <= now || isSigned(date)) continue
+                return Ring(null, Stage.WAKE, at, loud = false)
+            }
+            if (isUp(date)) continue
+            for (round in 1..ROUNDS) at.plusMinutes((round - 1) * (ROUND + GAP)).let { if (it > now) return Ring(null, Stage.WAKE, it, loud = true, round = round) }
         }
         return null
     }

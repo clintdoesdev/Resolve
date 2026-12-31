@@ -61,6 +61,8 @@ What happens when you ignore something is up to you, for each thing.
 | 6 min late | | a last call | **the full alarm**, over the lock screen, three rounds |
 | After that | | | a reminder every half hour until the day closes |
 
+It can be the only alarm app you have. RESOLVE sets its own alarms and needs no clock or calendar app next to it. Switch on the wake-up alarm, and it wakes you too: three rounds, until you pull the glass up.
+
 Only a must can be relentless. Nothing makes a sound at night, on a rest day or during a phone call. However an alarm is locked, you can always move the thing or drop it.
 
 The app itself is quiet. It has eight sounds: five for alerts, and three for done, signed and resolved, which one switch turns off. Buttons, sliders and pages make none.
@@ -71,8 +73,8 @@ An alarm app is worth as much as its alarms, and many phones close apps at night
 
 | Phone | Android | Result |
 | --- | --- | --- |
-| Emulator, on every push | 8, 11, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The camera, the microphone, and the midnight between two years |
-| Emulator, only the alarms | 9, 10, 12, 13, 14 | The full alarm over a locked screen, also with battery use set to Restricted, and again after a restart, before anyone has unlocked the phone |
+| Emulator, on every push | 8, 11, 15, 16 | A call with the screen off. The full alarm over a locked screen, also with battery use set to Restricted. Both again after a restart, before anyone has unlocked the phone. The camera, the microphone, the midnight between two years, and a wake-up alarm the morning after |
+| Emulator, only the alarms | 9, 10, 12, 13, 14 | The full alarm over a locked screen, also with battery use set to Restricted, and again after a restart, before anyone has unlocked the phone. The wake-up alarm |
 | Yours | | [Share your log](https://github.com/clintdoesdev/Resolve/issues/new/choose) |
 
 ## Try it

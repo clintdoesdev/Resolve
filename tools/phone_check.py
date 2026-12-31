@@ -349,6 +349,24 @@ class Phone:
             if good():
                 return
 
+    def set_clock(self, moment):
+        """Sets the clock of an emulator. False when this Android does not let that be done from here."""
+        seconds = int((moment - dt.datetime(1970, 1, 1)).total_seconds() - int(sh("date +%z").strip()[:3]) * 3600)
+        sh("settings put global auto_time 0")
+        for way in ("alarm", "root"):
+            if way == "alarm":
+                sh(f"cmd alarm set-time {seconds * 1000}")
+            else:
+                adb("root")
+                time.sleep(3)
+                adb("wait-for-device", timeout=120)
+                sh(f"date @{seconds}")
+                sh("am broadcast -a android.intent.action.TIME_SET")
+            time.sleep(3)
+            if abs((self.clock() - moment).total_seconds()) < 60:
+                return True
+        return False
+
     def wait_until(self, moment):
         """
         Waits for a time of the day. After a restart the clock of an emulator can jump, so that is looked after as well. The app
@@ -510,6 +528,7 @@ def check(phone, apk, restart, pages):
         if phone.look("Your name"):
             break
     phone.see("your day happen?")
+    phone.tap("Wake-up alarm")
     phone.shot("set-up")
     phone.tap("Next")
     phone.see("Alarm check")
@@ -621,6 +640,8 @@ def check(phone, apk, restart, pages):
 
     if phone.emulator and pages:
         midnight(phone, step)
+    if phone.emulator:
+        wake_up(phone, step)
 
 
 def a_day(phone, step):
@@ -790,25 +811,7 @@ def a_look_around(phone, step):
 def midnight(phone, step):
     """Sets the clock to the last minute of the year, and is there when it ends."""
     year = phone.clock().year if phone.clock().month > 1 else phone.clock().year - 1
-    zone = int(sh("date +%z").strip()[:3]) * 60
-    def at(moment):
-        seconds = int((moment - dt.datetime(1970, 1, 1)).total_seconds() - zone * 60)
-        sh("settings put global auto_time 0")
-        for way in ("alarm", "root"):
-            if way == "alarm":
-                sh(f"cmd alarm set-time {seconds * 1000}")
-            else:
-                adb("root")
-                time.sleep(3)
-                adb("wait-for-device", timeout=120)
-                sh(f"date @{seconds}")
-                sh("am broadcast -a android.intent.action.TIME_SET")
-            time.sleep(3)
-            if abs((phone.clock() - moment).total_seconds()) < 60:
-                return True
-        return False
-
-    if not at(dt.datetime(year, 12, 31, 23, 58, 20)):
+    if not phone.set_clock(dt.datetime(year, 12, 31, 23, 58, 20)):
         print("   this Android does not let its clock be set from here, so midnight is left out")
         return
     step("New Year's Eve, and midnight")
@@ -835,6 +838,30 @@ def midnight(phone, step):
     phone.tap("Open the year")
     phone.see(f"for {year + 1}")
     phone.shot("choose-the-year")
+
+
+def wake_up(phone, step):
+    """The next morning. The phone is locked, nobody has touched it, and RESOLVE is the only alarm on it."""
+    morning = (phone.clock() + dt.timedelta(days=1)).replace(hour=6, minute=0, second=0)
+    phone.key(3)
+    phone.key(223)
+    if not phone.set_clock(morning - dt.timedelta(seconds=40)):
+        print("   this Android does not let its clock be set from here, so the wake-up alarm is left out")
+        return
+    step("the wake-up alarm")
+    while phone.clock() < morning + dt.timedelta(seconds=10):
+        time.sleep(1)
+    front, sounds = phone.front(), phone.sounds()
+    phone.shot("the-wake-up-alarm")
+    if "AlarmActivity" not in front:
+        raise Failed(f"The wake-up alarm did not take over the screen: {front}")
+    if not sounds:
+        raise Failed("The page of the wake-up alarm is there, but there is no sound")
+    phone.pull("Swipe up to sign", after=2)
+    if "RingService" in sh(f"dumpsys activity services {APP}"):
+        raise Failed("Pulling the glass up did not stop the wake-up alarm")
+    phone.unlock()
+    print("   it rang, and stopped when it was answered")
 
 
 def main():

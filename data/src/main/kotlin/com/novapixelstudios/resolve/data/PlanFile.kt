@@ -19,6 +19,7 @@ data class EarlyAnswer(val itemId: Long, val answer: String, val at: Long)
 private data class PlanRow(
     val wake: Int = 360, val sleep: Int = 1350, val close: Int = 1260, val restDays: Int = 0,
     val wakeAlarm: Boolean = false,
+    val up: Long? = null,
     val welcomed: Boolean = false,
     val days: List<DayRow> = emptyList(),
     val items: List<ItemRow> = emptyList(),
@@ -63,7 +64,7 @@ class PlanFile(context: Context, private val now: Now) {
         return SavedPlan(
             plan = Plan(
                 hours = Hours(timeOf(row.wake), timeOf(row.sleep), timeOf(row.close), daysOf(row.restDays)),
-                wakeAlarm = row.wakeAlarm, welcomed = row.welcomed,
+                wakeAlarm = row.wakeAlarm, up = row.up?.let(::dateOf), welcomed = row.welcomed,
                 days = row.days.map { it.model() }, items = row.items.map { it.model() },
                 lastRings = row.lastRings.mapValues { now.localAt(it.value) },
                 tests = row.tests.map(now::localAt), atRisk = row.atRisk, week = row.week.map { namedOrNull<LinkKind>(it) },
@@ -77,7 +78,7 @@ class PlanFile(context: Context, private val now: Now) {
         val p = saved.plan
         val row = PlanRow(
             wake = p.hours.wake.minuteOfDay, sleep = p.hours.sleep.minuteOfDay, close = p.hours.close.minuteOfDay, restDays = p.hours.restDays.toBits(),
-            wakeAlarm = p.wakeAlarm, welcomed = p.welcomed, days = p.days.map { it.row() }, items = p.items.map { it.row() },
+            wakeAlarm = p.wakeAlarm, up = p.up?.toEpochDay(), welcomed = p.welcomed, days = p.days.map { it.row() }, items = p.items.map { it.row() },
             lines = saved.lines, voices = saved.voices, lastRings = p.lastRings.mapValues { now.msAt(it.value) }, tests = p.tests.map(now::msAt), atRisk = p.atRisk, week = p.week.map { it?.name.orEmpty() },
             log = saved.log, answers = saved.answers,
         )

@@ -84,7 +84,7 @@ fun Shell.set(change: (com.novapixelstudios.resolve.data.Settings) -> com.novapi
     later { graph.alarms.sync() }
 }
 
-private val listCard = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+internal val listCard = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
 
 /** The shape of the day, the theme, and everything that is set once. */
 @Composable
@@ -126,8 +126,7 @@ fun SettingsPage() {
             SettingRow(Icons.Coins, "The jar", if (s.jar.on) "On" else "Off", sub = "Money that a missed must costs you") { go(Route.Coins) }
         }
         Card(radius = 30.dp, padding = listCard) {
-            SettingRow(Icons.Sunrise, "Wake-up alarm", sub = "Rings at ${Say.time(s.hours.wake)} and opens Sign the day", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
-            SettingRow(Icons.AlarmClock, "Copy musts to the Clock app", sub = "A second alarm that rings even if this phone closes RESOLVE", end = { Switch(s.clockBackup) }) { shell.tick(); shell.graph.settings.update { it.copy(clockBackup = !it.clockBackup) } }
+            WakeUp()
             if (canBend) SettingRow(Icons.Drop, "Simple glass", sub = "Easier for a slow phone. The glass is painted, and bends less", end = { Switch(s.plainGlass == true) }) {
                 shell.tick()
                 shell.graph.settings.update { it.copy(plainGlass = it.plainGlass != true) }
@@ -141,6 +140,14 @@ fun SettingsPage() {
         }
     }
     if (closing) TimeSheet("When do you close the day?", s.hours.close, onClose = { closing = false }) { t -> closing = false; shell.set { it.copy(hours = it.hours.copy(close = t)) } }
+}
+
+/** The switch for the wake-up alarm. RESOLVE is the only alarm app its owner needs, so it is offered wherever that time is set. */
+@Composable
+fun WakeUp() {
+    val shell = LocalShell.current
+    val s by shell.graph.settings.flow.live(shell.settings)
+    SettingRow(Icons.AlarmClock, "Wake-up alarm", sub = "Three rounds from ${Say.time(s.hours.wake)}. Not on rest days", end = { Switch(s.wakeAlarm) }) { shell.tick(); shell.set { it.copy(wakeAlarm = !it.wakeAlarm) } }
 }
 
 private fun restSaid(days: Set<DayOfWeek>): String = when (days.size) {
@@ -175,6 +182,7 @@ fun DayShapePage() {
             Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { sheet = "wake" }
             Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { sheet = "close" }
             Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { sheet = "sleep" }
+            Card(radius = 30.dp, padding = listCard) { WakeUp() }
             Small("Between going quiet and waking up, nothing makes a sound.", Modifier.padding(horizontal = 4.dp), size = 15)
         }
         FreeHours(s.freeMinutes) { m -> shell.haptics.play(Feeling.TICK); shell.graph.settings.update { it.copy(freeMinutes = m) } }

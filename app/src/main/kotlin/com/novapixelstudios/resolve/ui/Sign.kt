@@ -146,7 +146,6 @@ fun Shell.sign(draft: DraftModel) {
             drafts.remove(draft.date)
             swept = nav.top
             nav.start(Route.Today)
-            copyMusts(draft.musts)
             later { delay(700); swept = null }
         } finally {
             glass.pullDone()

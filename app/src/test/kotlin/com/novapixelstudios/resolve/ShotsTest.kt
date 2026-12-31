@@ -75,6 +75,7 @@ class ShotsTest(private val name: String, private val page: suspend (TestApp) ->
             page("13-close-the-day") { it.graph.store.done(Seed.id(it, "Edit video script")); it.now.time = Seed.today.atTime(21, 0); Route.Answer(day = Seed.today.route) },
             page("14-resolved") { it.graph.store.done(Seed.id(it, "Edit video script")); it.graph.store.move(Seed.id(it, "Read 30 pages"), Seed.today.plusDays(1), Reason.TOO_TIRED); Route.Resolved(Seed.today.route) },
             page("18-new-item") { Route.Add(day = Seed.today.route, text = "Call landlord tomorrow 10am 15 min") },
+            page("18-quiet-hours") { Route.Add(day = Seed.today.route, text = "Pray tomorrow 5am 15 min") },
             page("19-sounds") { Route.Sounds },
             page("20-the-year") { Route.Goals },
             page("21-sunday-review") { app -> Route.Review(app.graph.store.aims().first().first { it.goal.title == "Half marathon" }.target.id) },

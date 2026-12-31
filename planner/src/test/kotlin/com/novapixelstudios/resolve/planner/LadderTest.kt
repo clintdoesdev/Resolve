@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -132,9 +133,31 @@ class LadderTest {
         val none: (LocalDate) -> Boolean = { false }
         assertEquals(tuesday.plusDays(1).atTime(6, 0), ladder.morning(at(12), none, none)?.at)
         assertEquals(at(6), ladder.morning(at(5), none, none)?.at)
-        assertEquals(tuesday.plusDays(2).atTime(6, 0), ladder.morning(at(12), none) { it == tuesday.plusDays(1) }?.at)
+        assertEquals(tuesday.plusDays(2).atTime(6, 0), ladder.morning(at(12), none, { it == tuesday.plusDays(1) })?.at)
         assertEquals(false, ladder.morning(at(12), none, none)?.loud)
         assertEquals(true, Ladder(Hours(), wakeAlarm = true).morning(at(12), none, none)?.loud)
+    }
+
+    @Test
+    fun `the wake-up alarm rings three times until someone is up`() {
+        val alarm = Ladder(Hours(), wakeAlarm = true)
+        val none: (LocalDate) -> Boolean = { false }
+        val signed: (LocalDate) -> Boolean = { it == tuesday }
+        val rounds = generateSequence(alarm.morning(at(5), signed, none, none)) { alarm.morning(it.at, signed, none, none) }.take(4).toList()
+        assertEquals(listOf(at(6), at(6, 7), at(6, 14), tuesday.plusDays(1).atTime(6, 0)), rounds.map { it.at })
+        assertEquals(listOf(1, 2, 3, 1), rounds.map { it.round })
+        assertEquals(tuesday.plusDays(1).atTime(6, 0), alarm.morning(at(6), signed, none, signed)?.at, "whoever is up is left alone")
+        assertEquals(tuesday.plusDays(1).atTime(6, 0), alarm.morning(at(5), none, signed, none)?.at, "a rest day stays quiet")
+    }
+
+    @Test
+    fun `a day signed at night still begins with the wake-up alarm`() {
+        fun plan(signed: LocalDateTime, up: LocalDate? = null) =
+            Plan(wakeAlarm = true, up = up, days = listOf(Day(tuesday, signedAt = signed.toEpochSecond(ZoneOffset.UTC))))
+        fun wakes(plan: Plan) = plan.next(at(5), { LocalDateTime.ofEpochSecond(it, 0, ZoneOffset.UTC) }).single { it.ring.stage == Stage.WAKE }.ring.at.toLocalDate()
+        assertEquals(tuesday, wakes(plan(at(0, 20))))
+        assertEquals(tuesday.plusDays(1), wakes(plan(at(6, 1))))
+        assertEquals(tuesday.plusDays(1), wakes(plan(at(0, 20), up = tuesday)))
     }
 
     @Test

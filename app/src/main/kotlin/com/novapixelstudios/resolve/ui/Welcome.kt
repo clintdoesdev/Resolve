@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novapixelstudios.resolve.Route
+import com.novapixelstudios.resolve.design.Card
 import com.novapixelstudios.resolve.design.Field
 import com.novapixelstudios.resolve.design.Headline
 import com.novapixelstudios.resolve.design.Icons
@@ -157,6 +158,7 @@ fun SetUpPage() {
             Field(Icons.Sunrise, "Wake up", Modifier.fillMaxWidth(), Say.time(s.hours.wake), arrow = true) { sheet = "wake" }
             Field(Icons.Sunset, "Close the day", Modifier.fillMaxWidth(), Say.time(s.hours.close), arrow = true) { sheet = "close" }
             Field(Icons.Moon, "Go quiet", Modifier.fillMaxWidth(), Say.time(s.hours.sleep), arrow = true) { sheet = "sleep" }
+            Card(radius = 30.dp, padding = listCard) { WakeUp() }
         }
         FreeHours(s.freeMinutes) { m -> shell.haptics.play(com.novapixelstudios.resolve.design.Feeling.TICK); shell.graph.settings.update { it.copy(freeMinutes = m) } }
     }

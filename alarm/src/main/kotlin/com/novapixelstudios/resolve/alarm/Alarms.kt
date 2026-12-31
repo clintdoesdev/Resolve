@@ -116,6 +116,7 @@ class Alarms(
 
     /** True when what is ringing has had its answer, or was put off. */
     internal fun isSettled(ring: Ring?, saved: SavedPlan): Boolean {
+        if (ring?.stage == Stage.WAKE) return ring.at.toLocalDate().let { saved.plan.signed(it) && saved.plan.isUp(it, now::localAt) }
         val id = ring?.itemId ?: return false
         val item = saved.plan.item(id) ?: return true
         return (item.state == State.RUNNING && ring.stage != Stage.TIME_UP && ring.stage != Stage.NEXT_PART) || item.callAt?.isAfter(now.local()) == true
@@ -256,6 +257,19 @@ class Alarms(
     /** Stops the sound of this round. The item stays open, and the next round still comes. */
     fun silence() = RingService.stop()
 
+    /**
+     * Someone is up, so the wake-up alarm does not ring again today. Before its time this does nothing: whoever looks at the
+     * phone at night still wants to be woken. It works before the first unlock.
+     */
+    suspend fun awake() {
+        val today = now.today()
+        if (now.local() < today.atTime(settings.now.hours.wake) || settings.now.up == today) return
+        settings.update { it.copy(up = today) }
+        file.update { it.copy(plan = it.plan.copy(up = today)) }
+        if (ringing.value?.ring?.stage == Stage.WAKE) RingService.stop()
+        sync()
+    }
+
     // ---- tests
 
     /** One real alarm, over the lock screen, in a few seconds. */
@@ -318,5 +332,8 @@ interface AlarmHost {
 }
 
 internal val Context.alarms: Alarms get() = (applicationContext as AlarmHost).alarms
+
+/** Whether [date] is signed, also before the first unlock. */
+fun Plan.signed(date: LocalDate): Boolean = days.any { it.date == date && it.signed }
 
 internal fun Plan.item(id: Long?): Item? = items.firstOrNull { it.id == id }
